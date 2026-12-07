@@ -161,7 +161,7 @@ h3{font:700 17px var(--f);margin:18px 0 8px}
 </style>
 <section class="view" id="v-fleet">
   <div class="bar"><h2>Fleet</h2><button class="pri" id="bMarket">+ Get aircraft</button></div>
-  <div class="rtools" id="fleetTools" hidden><div class="sortseg keyseg" id="fleetKey" role="group" aria-label="Sort aircraft by"><span>Sort by</span><button data-k="wear">Wear</button><button data-k="profit">Profit</button><button data-k="dist">Distance</button></div><div class="sortseg" id="fleetSort" role="group" aria-label="Sort order"><button data-o="asc">Low → high</button><button data-o="desc">High → low</button></div><button class="ghost" id="fleetAll" style="min-height:40px;padding:0 10px;font-size:14px">Expand all</button></div>
+  <div class="rtools" id="fleetTools" hidden><div class="sortseg keyseg" id="fleetKey" role="group" aria-label="Sort aircraft by"><span>Sort by</span><button data-k="wear">Wear</button><button data-k="profit">Profit</button><button data-k="dist">Distance</button></div><div class="sortseg" id="fleetSort" role="group" aria-label="Sort order"><button data-o="asc">Low → high</button><button data-o="desc">High → low</button></div><button class="ghost" id="fleetAll" style="min-height:40px;padding:0 10px;font-size:14px">Expand all</button><label class="autorow" for="fleetAuto"><span><b>Auto A-check overnight</b><small>Every aircraft at 95% wear gets its A-check once it is on the ground at night (21:00–05:00), or right away if its next flight would reach 100%.</small></span><input type="checkbox" id="fleetAuto" role="switch"></label></div>
   <div class="rlist" id="fleetList"></div>
 </section>
 <style>
@@ -401,6 +401,12 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .hubtag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;background:var(--navy);color:#fff;font:600 11px var(--f);letter-spacing:.03em;vertical-align:2px}
 .dest .m .xc{color:var(--good);font-weight:600}
 #fleetTools{flex-wrap:wrap}#fleetTools .keyseg{flex:1 0 100%}#fleetTools .keyseg button{flex:1}
+.autorow{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card2);border-radius:10px;padding:8px 12px;cursor:pointer}
+.autorow span{display:flex;flex-direction:column;gap:2px;font-size:15px}.autorow small{font-size:12.5px;color:var(--dim);line-height:1.3}
+.autorow input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:light-dark(#c9ced6,#3a4552);position:relative;cursor:pointer;transition:background .2s;margin:0}
+.autorow input::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.autorow input:checked{background:var(--good)}.autorow input:checked::after{transform:translateX(20px)}
+.autorow input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .dest.flown{opacity:.75;border-style:dashed}.dest.flown .c{color:var(--dim);font-weight:600}
 </style>
 <script>
@@ -715,11 +721,11 @@ function assign(G, planeId, routeId) {
   p.route = r.id; if (p.state === 'ground') p.next = null;
   return { ok: true };
 }
-function startCheck(G, id) {
+function startCheck(G, id, why) {
   const p = G.fleet.find(x => x.id === id); if (!p || p.state !== 'ground') return { ok: false, msg: 'Aircraft must be on the ground' };
   const cost = MODELS[p.model].price * 0.0012 + 15e3;
   spend(G, 'mx', cost); p.state = 'mx'; p.readyAt = G.t + 10 * 60; p.next = null;
-  news(G, `${p.reg} in for an A-check at ${p.at} (10 h, $${Math.round(cost / 1000)}k).`);
+  news(G, `${p.reg} in for ${why ? 'an automatic' : 'an'} A-check at ${p.at} (10 h, $${Math.round(cost / 1000)}k${why ? ', ' + why : ''}).`);
   return { ok: true };
 }
 
@@ -843,12 +849,32 @@ function step(G, dt) {      // dt in game minutes (≤ 5 recommended)
       if (p.state === 'delivery' && G.t >= p.readyAt) { p.state = 'ground'; p.readyAt = G.t; news(G, `${p.reg} delivered at ${p.at}.`, 'good'); }
       if (p.state === 'mx' && G.t >= p.readyAt) { p.state = 'ground'; p.wear = 0; p.readyAt = G.t; news(G, `${p.reg} back in service.`); }
       if (p.state === 'air' && G.t >= p.cur.arr) land(G, p);
+      if (p.state === 'ground') { const why = autoCheckDue(G, p); if (why) { startCheck(G, p.id, why); continue; } }
       if (p.state === 'ground' && p.route) {
         if (!p.next) planNext(G, p);
         if (p.next && G.t >= p.next.est) depart(G, p);
       }
     }
   }
+}
+
+/* automatic A-checks: fleet-wide switch (G.autoChk) with a per-aircraft override (p.autoChk: true / false / undefined = follow fleet).
+   At AUTO_CHK.wear or more, the check starts once the aircraft is on the ground at night (21:00–04:59), once its evening flying is done
+   (no departure for 3 h), so it costs as little flying as possible. If the next flight would take it to 100% (or wear is at AUTO_CHK.urgent), it starts right away, day or night, to avoid a forced grounding. */
+const AUTO_CHK = { wear: 95, urgent: 99, nightFrom: 21 * 60, nightTo: 5 * 60 };
+function autoCheckOn(G, p) { return p.autoChk == null ? !!G.autoChk : !!p.autoChk; }
+function autoCheckDue(G, p) {
+  if (p.state !== 'ground' || !autoCheckOn(G, p)) return null;
+  const leg = p.route ? nextLeg(G, p) : null, M = MODELS[p.model];
+  const after = leg ? p.wear + M.wear * blockMin(p.model, distOf(p.at, leg.to)) / 60 + 0.05 : p.wear;
+  if (p.wear >= AUTO_CHK.wear && (after >= 100 || p.wear >= AUTO_CHK.urgent)) return `wear ${Math.round(p.wear)}%, too close to 100% to wait for night`;
+  const m = minOfDay(G.t);
+  if (p.wear >= AUTO_CHK.wear && (m >= AUTO_CHK.nightFrom || m < AUTO_CHK.nightTo)) {
+    // wait until the evening's flying is done: no departure planned for at least 3 hours
+    if (p.route && !p.next) planNext(G, p);
+    if (!p.next || p.next.est - G.t >= 180) return `overnight at ${Math.round(p.wear)}% wear`;
+  }
+  return null;
 }
 
 /* catch up while the player was away (capped) */
@@ -864,7 +890,7 @@ function loanLimit(G) { return 30e6 + G.fleet.filter(p => p.owned).reduce((s, p)
 function borrow(G, amt) { amt = Math.min(amt, loanLimit(G) - G.loan); if (amt <= 0) return { ok: false, msg: 'Credit limit reached' }; G.loan += amt; G.cash += amt; news(G, `Borrowed $${(amt / 1e6).toFixed(1)}M at 7.5%.`); return { ok: true }; }
 function repay(G, amt) { amt = Math.min(amt, G.loan, Math.max(0, G.cash)); if (amt <= 0) return { ok: false, msg: 'Nothing to repay' }; G.loan -= amt; G.cash -= amt; news(G, `Repaid $${(amt / 1e6).toFixed(1)}M of debt.`); return { ok: true }; }
 
-const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, autoCheckOn, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1062,10 +1088,11 @@ function planeProfit(p) { const h = p.phist || []; return h.length ? h.reduce((a
 function planeDot(p) { return p.state === 'air' ? 'air' : p.state === 'mx' ? 'mx' : p.state === 'delivery' ? 'del' : !p.route ? 'park' : 'gnd'; }
 const DOT_LABEL = { air: 'Flying', mx: 'In A-check', del: 'Awaiting delivery', park: 'Parked, no route', gnd: 'On the ground' };
 function renderFleet(force) {
-  const sig = G.fleet.map(p => p.id + ':' + p.route + ':' + (p.phist ? p.phist.length + ':' + Math.round(planeProfit(p) / 1000) : '') + (fleetKey === 'wear' ? ':' + Math.floor(p.wear / 5) : '')).join() + G.routes.length + fleetOrder + fleetKey + [...openPlanes].join(',');
+  const sig = G.fleet.map(p => p.id + ':' + p.route + ':' + (p.phist ? p.phist.length + ':' + Math.round(planeProfit(p) / 1000) : '') + (fleetKey === 'wear' ? ':' + Math.floor(p.wear / 5) : '') + ':' + p.autoChk).join() + G.routes.length + fleetOrder + fleetKey + !!G.autoChk + [...openPlanes].join(',');
   document.querySelectorAll('#fleetKey button').forEach(b => { const on = b.dataset.k === fleetKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('#fleetSort button').forEach(b => { const on = b.dataset.o === fleetOrder; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#fleetTools').hidden = !G.fleet.length;
+  if ($('#fleetAuto').checked !== !!G.autoChk) $('#fleetAuto').checked = !!G.autoChk;
   if (force || sig !== fleetSig) {
     fleetSig = sig;
     if (!G.fleet.length) { $('#fleetList').innerHTML = `<div class="empty">No aircraft yet. Lease one to start: it needs only a 2-month deposit.</div>`; return; }
@@ -1085,6 +1112,10 @@ function renderFleet(force) {
         <div class="pstat" data-s></div>
         <label class="lbl" style="margin-top:0">Route</label><select data-a>${opts}</select>
         <div class="bigbar wearbar"><i data-w></i><span data-wt></span></div>
+        <label class="lbl">Auto A-check at 95% overnight</label><select data-ac>
+          <option value="" ${p.autoChk == null ? 'selected' : ''}>Follow fleet setting (now ${G.autoChk ? 'on' : 'off'})</option>
+          <option value="1" ${p.autoChk === true ? 'selected' : ''}>Always on for this aircraft</option>
+          <option value="0" ${p.autoChk === false ? 'selected' : ''}>Always off for this aircraft</option></select>
         <div class="row2"><button class="dark" data-x="chk">A-check</button><button class="dark" data-x="dis">${p.owned ? 'Sell' : 'Return lease'}</button></div></div>` : ''}</div>`;
     }).join('');
   }
@@ -1095,7 +1126,7 @@ function renderFleet(force) {
     const s = planeStatus(p); if (st.innerHTML !== s) st.innerHTML = s;
     const w = Math.round(p.wear), wi = c.querySelector('[data-w]'); wi.style.width = w + '%'; wi.className = w >= 100 ? 'max' : w > 80 ? 'hi' : '';
     if (fleetKey === 'wear') { const v = c.querySelector('[data-v]'), h = fleetCell(p); if (v.innerHTML !== h) v.innerHTML = h; }
-    c.querySelector('[data-wt]').textContent = 'Wear ' + w + '% · ' + Math.round(p.hours) + ' h';
+    c.querySelector('[data-wt]').textContent = 'Wear ' + w + '% · ' + Math.round(p.hours) + ' h' + (E.autoCheckOn(G, p) ? ' · auto check at 95%' : '');
     c.querySelector('[data-x="chk"]').disabled = p.state !== 'ground';
   }
 }
@@ -1120,7 +1151,13 @@ $('#fleetAll').onclick = () => {
   $('#fleetAll').textContent = openPlanes.size ? 'Collapse all' : 'Expand all';
   renderFleet(true);
 };
+$('#fleetAuto').addEventListener('change', e => {
+  G.autoChk = e.target.checked; fleetSig = ''; renderFleet(true); save();
+  toast(G.autoChk ? 'Auto A-check on: aircraft at 95% wear are checked overnight.' : 'Auto A-check off. Aircraft set to “Always on” still check themselves.');
+});
 $('#fleetList').addEventListener('change', e => {
+  const ac = e.target.closest('select[data-ac]');
+  if (ac) { const pl = G.fleet.find(x => x.id === +ac.closest('[data-p]').dataset.p); pl.autoChk = ac.value === '' ? undefined : ac.value === '1'; if (ac.value === '') delete pl.autoChk; fleetSig = ''; renderFleet(true); save(); return; }
   const s = e.target.closest('select[data-a]'); if (!s) return; const id = +s.closest('[data-p]').dataset.p;
   const r = E.assign(G, id, s.value ? +s.value : null); if (!r.ok) toast(r.msg); else { const pl = G.fleet.find(x => x.id === id), rt = s.value ? E.routeOf(G, +s.value) : null;
     toast(!rt ? 'Aircraft parked.' : pl.at === rt.a || pl.at === rt.b ? 'Assigned. It will start flying at its next slot.' : `Assigned. It will first fly empty from ${pl.at} to the route.`); }
