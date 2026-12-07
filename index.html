@@ -95,6 +95,7 @@ h3{font:700 17px var(--f);margin:18px 0 8px}
     <div class="kpi"><b class="num" id="kRep">100</b><span>reputation</span></div>
   </div>
   <div class="dash">
+    <div id="scnCard" class="card scn" hidden></div>
     <div class="mapc">
       <div class="fig" id="mapBox"><canvas id="map"></canvas><div class="maptools"><button id="mFit">Fit</button></div><div class="mapnote" id="mapNote">Live map</div></div>
     </div>
@@ -219,6 +220,7 @@ table.pl tr.tot td{font-weight:700}
   <h2 id="aTitle">Airline</h2>
   <div class="grid">
     <div class="card"><b>Onboard service</b><p class="hint" style="margin:4px 0 10px">Better service draws passengers and slowly lifts reputation, at a cost per passenger.</p><div class="seg" id="segSvc"></div></div>
+    <div class="card" id="scnRec" hidden></div>
     <div class="card"><b>Airline record</b><div class="kv" style="margin-top:8px" id="rec"></div></div>
     <div class="card prose"><b>How it works</b>
       <ul>
@@ -292,11 +294,20 @@ textarea#tCode{width:100%;margin-top:8px;border:1px solid var(--line);border-rad
 </div></div>
 <div class="ov" id="ovStart" hidden><div class="sheet start">
   <h1>Jetstream</h1>
-  <p class="lede">Found an airline, open routes between real airports, build a fleet of real aircraft types, and keep it in the black.</p>
+  <div class="seg modeseg" id="segMode" role="group" aria-label="Game mode"><button data-m="free" class="on">Free play</button><button data-m="scn">Scenarios</button></div>
+  <p class="lede" id="lFree">Found an airline, open routes between real airports, build a fleet of real aircraft types, and keep it in the black.</p>
+  <div id="scnPick" hidden>
+    <div class="scnhero"><div class="scnflag" aria-hidden="true">★</div><div><b>Scenario 1 · Take over USA</b>
+      <p>Start at one US airport. Every 3 days a new airport goes up for expansion. Deal with the news story blocking the deal, buy it for a small fee, and connect it to your network within 24 hours, or a rival takes it. Three misses and the board ends the campaign. Claim all 34 US airports to win.</p>
+      <ul><li>You can only fly between airports you own.</li><li>Revenue is boosted ×1.8 at the start and grows with every airport.</li><li>The news gets harder: dearer deals, tougher targets, then two and three stories at once.</li></ul></div></div>
+  </div>
   <label class="lbl" for="sName">Airline name</label><input id="sName" value="Cascade Air" maxlength="28">
   <label class="lbl" for="sCode">Two-letter code</label><input id="sCode" value="CX" maxlength="2" style="text-transform:uppercase">
   <label class="lbl" for="sBase">Home base</label><select id="sBase"></select>
-  <label class="lbl">Starting capital</label>
+  <label class="lbl" id="lScnCap" hidden>Starting capital</label>
+  <div class="seg" id="segScnCap" hidden></div>
+  <p class="hint" id="scnCapNote" hidden style="margin:6px 0 0"></p>
+  <label class="lbl" id="lCash">Starting capital</label>
   <div class="seg" id="segCash"><button data-v="60">$60M easy</button><button data-v="40" class="on">$40M</button><button data-v="25">$25M hard</button></div>
   <div class="row2" style="margin-top:16px"><button class="pri" id="bFound">Found the airline</button></div>
 </div></div>
@@ -314,6 +325,7 @@ textarea#tCode{width:100%;margin-top:8px;border:1px solid var(--line);border-rad
   <div class="row2"><button id="bPaste">Load pasted code</button></div>
   <p class="hint" style="margin-top:12px">Loading replaces the airline you are playing now. Save it first if you want to keep it.</p>
 </div></div>
+<div class="ov" id="ovEnd" hidden><div class="sheet"><div id="endBody"></div><div class="row2"><button class="pri" id="bEndNew">New game</button><button data-close>Look around</button></div></div></div>
 <div class="ov" id="ovAway" hidden><div class="sheet"><h2>While you were away</h2><p id="awayText"></p><div class="row2"><button class="pri" data-close>Back to the office</button></div></div></div>
 
 <style id="skin">
@@ -422,7 +434,29 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .wn.good .eff{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}.wn.bad .eff{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .wn.old{opacity:.55}.wnmine{flex:none;font:600 11px var(--f);letter-spacing:.03em;text-transform:uppercase;background:var(--navy);color:#fff;border-radius:6px;padding:2px 6px;margin-top:2px}
 .wnline{font-size:13.5px;font-weight:600;margin:6px 0 2px;padding:5px 9px;border-radius:8px}.wnline.good{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}.wnline.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
-.dest.flown{opacity:.75;border-style:dashed}.dest.flown .c{color:var(--dim);font-weight:600}
+/* scenarios */
+.modeseg{margin:6px 0 10px}.modeseg button{min-height:40px}
+.scnhero{display:grid;grid-template-columns:44px 1fr;gap:12px;background:var(--card2);border-radius:14px;padding:12px;margin:4px 0}
+.scnhero b{font:700 18px var(--f)}.scnhero p{margin:4px 0 6px;font-size:14.5px}.scnhero ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--dim)}
+.scnflag{width:44px;height:44px;border-radius:12px;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:22px}
+#segScnCap button{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;min-height:52px;padding:4px 6px}#segScnCap small{font:500 12px var(--fc);opacity:.75}
+@media(min-width:960px){#scnCard{grid-column:1/-1}}
+.scn .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.scn .sh b{font:700 19px var(--f)}.scn .sh .pg{font:700 18px var(--fc)}
+.strk{display:inline-flex;gap:4px;margin-left:8px;vertical-align:1px}.strk i{width:11px;height:11px;border-radius:50%;border:2px solid var(--bad)}.strk i.on{background:var(--bad)}
+.pbar{height:8px;border-radius:5px;background:var(--card2);overflow:hidden;margin:8px 0 4px;display:flex}.pbar i{background:var(--good)}.pbar i.l{background:var(--bad);opacity:.6}
+.tgt{margin-top:10px;border:2px solid var(--red);border-radius:14px;padding:10px 12px;background:light-dark(#fff8f8,#1c1418)}
+.tgt.ok{border-color:var(--good);background:light-dark(#f6fcf8,#13201a)}
+.tgt .th{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.tgt .th b{font:700 26px var(--fc)}.tgt .th b small{font:500 15px var(--f);color:var(--dim);margin-left:6px}
+.due{font:700 16px var(--fc);padding:2px 9px;border-radius:8px;background:var(--card2)}.due.hot{background:var(--bad);color:#fff}
+.sstep{display:grid;grid-template-columns:26px 1fr;gap:8px;margin-top:10px}.sstep>i{font:700 14px var(--fc);font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--red2);color:var(--red)}.sstep.done>i{background:var(--good);color:#fff}
+.sstory{background:var(--card2);border-radius:10px;padding:8px 10px;margin-bottom:6px}.sstory b{font-size:15px;line-height:1.25;display:block}.sstory p{margin:2px 0 6px;font-size:13.5px;color:var(--dim)}
+.sstory .opts{display:flex;flex-wrap:wrap;gap:6px}.sstory .opts button{min-height:40px;font-size:14px;padding:0 10px;flex:1 1 auto}
+.cond{flex:1 1 100%;font-size:13.5px;font-weight:600}.cond .prog{height:8px;margin-top:4px}.cond .prog i{background:var(--blue)}
+.sstory.done{opacity:.7}.sstory.done b::before{content:"✓ ";color:var(--good)}
+.sact{display:flex;gap:6px;flex-wrap:wrap}.sact button{flex:1 1 auto;min-height:42px}
+.endbig{font:700 44px/1 var(--fc);margin:6px 0}
+.dest.flown .c{color:var(--dim);font-weight:600}
 </style>
 <script>
 'use strict';
@@ -571,13 +605,15 @@ function routeOf(G, id) { return G.routes.find(r => r.id === id); }
 function marketInfo(G, a, b) {
   const nm = distOf(a, b), dem = baseDemand(a, b), riv = rivalSeats(a, b);
   const newStations = [a, b].filter(c => !G.stations.includes(c));
-  const openCost = newStations.reduce((s, c) => s + TIER_OPEN[AIRPORTS[c].tier], 0) + 25e3;
-  return { a, b, nm, demand: dem, rivals: riv, fare: refFare(nm), openCost, newStations };
+  const openCost = G.scn ? SCN.setup : newStations.reduce((s, c) => s + TIER_OPEN[AIRPORTS[c].tier], 0) + 25e3;
+  const locked = G.scn ? [a, b].filter(c => !G.scn.owned.includes(c)) : [];
+  return { a, b, nm, demand: dem, rivals: riv, fare: refFare(nm), openCost, newStations, locked };
 }
 function openRoute(G, a, b) {
   if (a === b || !AIRPORTS[a] || !AIRPORTS[b]) return { ok: false, msg: 'Pick two different airports' };
   if (G.routes.some(r => routeKey(r.a, r.b) === routeKey(a, b))) return { ok: false, msg: 'You already fly this route' };
   const m = marketInfo(G, a, b);
+  if (m.locked.length) return { ok: false, msg: `Buy ${m.locked.join(' & ')} first: in this scenario you can only fly between airports you own` };
   if (G.cash < m.openCost) return { ok: false, msg: 'Not enough cash to open this route' };
   spend(G, 'capex', m.openCost);
   m.newStations.forEach(c => G.stations.push(c));
@@ -883,7 +919,7 @@ function depart(G, p) {
     const exp = f.seats > 0 ? f.pax * M.seats / f.seats : 0;
     pax = Math.round(clamp(exp * (1 + gaussR() * 0.08), 0, M.seats));
     xfer = f.pax > 0 ? Math.round(pax * f.xfer / f.pax) : 0;
-    rev = (pax - xfer) * r.fare + (xfer ? xfer * f.xrev / f.xfer : 0);
+    rev = ((pax - xfer) * r.fare + (xfer ? xfer * f.xrev / f.xfer : 0)) * scnRevMult(G);
   }
   const fuel = M.burn * hrs * fuelPrice(G), crew = M.crew * hrs, mx = M.mx * hrs;
   const fees = n.dir === 'ferry' ? TIER_FEE[AIRPORTS[n.to].tier] * 0.3 : TIER_FEE[AIRPORTS[p.at].tier] + M.seats * 4 + pax * 6;
@@ -896,6 +932,7 @@ function depart(G, p) {
   r.cur.pax += pax; r.cur.seats += n.dir === 'ferry' ? 0 : M.seats; r.cur.rev += rev; r.cur.cost += cost; r.cur.flights++;
   G.paxTotal += pax; G.flightsTotal++;
   p.pl = (p.pl || 0) + rev - cost; p.fl = (p.fl || 0) + 1;
+  scnCount(G, pax, n.dir === 'ferry' ? 0 : M.seats, rev - cost, n.dir !== 'ferry');
   G.rep = clamp(G.rep + (n.delay > 30 ? -0.002 : 0.00015) + SERVICE[G.service].rep, 0.5, 1.45);
   p.cur = { flt: n.flt, from: p.at, to: n.to, dep: G.t, arr: G.t + n.blk, pax, xfer, seats: M.seats, rev, cost, route: r.id, delay: n.delay };
   p.state = 'air'; p.next = null;
@@ -922,8 +959,9 @@ function rollDay(G) {
     (p.phist = p.phist || []).push({ pl: p.pl || 0, fl: p.fl || 0 }); if (p.phist.length > 7) p.phist.shift();
     p.pl = 0; p.fl = 0;
   }
-  spend(G, 'overhead', 12e3 + 3500 * G.fleet.length + 2500 * G.stations.length);
-  if (G.loan > 0) spend(G, 'interest', G.loan * 0.075 / 365);
+  const oh = (G.scn ? 4e3 : 12e3) + 3500 * G.fleet.length + 2500 * G.stations.length, it = G.loan > 0 ? G.loan * 0.075 / 365 : 0;
+  spend(G, 'overhead', oh); if (it) spend(G, 'interest', it);
+  scnCount(G, 0, 0, -(oh + it + G.fleet.filter(p => p.state !== 'delivery' && !p.owned).reduce((s, p) => s + MODELS[p.model].lease / 30, 0)), false);
   for (const r of G.routes) { r.hist.push({ ...r.cur, day: T.day }); if (r.hist.length > 14) r.hist.shift(); r.cur = { pax: 0, xfer: 0, seats: 0, rev: 0, cost: 0, flights: 0 }; }
   G.days.push(T); if (G.days.length > 60) G.days.shift();
   G.today = blankDay(T.day + 1);
@@ -940,8 +978,9 @@ function rollDay(G) {
   // sometimes a second story breaks during the day (never more than two a day)
   G.newsExtraAt = Math.random() < NEWS_EXTRA ? G.t + Math.round(rnd(7, 19) * 60) : null;
   if (Math.abs(G.fuel - 0.8) > 0.18 && Math.random() < 0.5) news(G, `Jet fuel now $${(fuelPrice(G) * 3.04).toFixed(2)}/gal ($${fuelPrice(G).toFixed(2)}/kg).`, G.fuel > 0.8 ? 'bad' : 'good');
-  if (G.cash < -15e6) { G.over = true; news(G, 'Cash below −$15M: the airline has ceased operations.', 'bad'); }
-  else if (G.cash < 0) news(G, 'Cash is negative. Take a loan or cut costs before you reach −$15M.', 'bad');
+  const floor = G.scn ? SCN.crash : -15e6, fl = '−$' + Math.abs(floor / 1e6) + 'M';
+  if (G.cash < floor) { G.over = true; if (G.scn) { G.scn.result = 'broke'; G.scn.alert = { kind: 'end' }; } news(G, `Cash below ${fl}: the airline has ceased operations.`, 'bad'); }
+  else if (G.cash < 0) news(G, `Cash is negative. Take a loan or cut costs before you reach ${fl}.`, 'bad');
 }
 
 function step(G, dt) {      // dt in game minutes (≤ 5 recommended)
@@ -953,6 +992,7 @@ function step(G, dt) {      // dt in game minutes (≤ 5 recommended)
     G.t += h;
     if (dayOf(G.t) !== before) rollDay(G);
     else if (G.newsExtraAt && G.t >= G.newsExtraAt) { G.newsExtraAt = null; addDailyNews(G); }
+    if (G.scn) { scnTick(G); if (G.over) return; }
     for (const p of G.fleet) {
       if (p.state === 'delivery' && G.t >= p.readyAt) { p.state = 'ground'; p.readyAt = G.t; news(G, `${p.reg} delivered at ${p.at}.`, 'good'); }
       if (p.state === 'mx' && G.t >= p.readyAt) { p.state = 'ground'; p.wear = 0; p.readyAt = G.t; news(G, `${p.reg} back in service.`); }
@@ -995,11 +1035,162 @@ function catchUp(G, realMs, minutesPerSec = 1, cap = DAY) {
 }
 
 /* loans */
-function loanLimit(G) { return 30e6 + G.fleet.filter(p => p.owned).reduce((s, p) => s + planeValue(p) * 0.5, 0); }
+function loanLimit(G) { return (G.scn ? SCN.creditPerPort * G.scn.owned.length : 30e6) + G.fleet.filter(p => p.owned).reduce((s, p) => s + planeValue(p) * 0.5, 0); }
 function borrow(G, amt) { amt = Math.min(amt, loanLimit(G) - G.loan); if (amt <= 0) return { ok: false, msg: 'Credit limit reached' }; G.loan += amt; G.cash += amt; news(G, `Borrowed $${(amt / 1e6).toFixed(1)}M at 7.5%.`); return { ok: true }; }
 function repay(G, amt) { amt = Math.min(amt, G.loan, Math.max(0, G.cash)); if (amt <= 0) return { ok: false, msg: 'Nothing to repay' }; G.loan -= amt; G.cash -= amt; news(G, `Repaid $${(amt / 1e6).toFixed(1)}M of debt.`); return { ok: true }; }
 
-const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+/* ================= SCENARIOS =================
+   "Take over USA": start at one US airport. Every 3 game days a new US airport is put up for expansion.
+   Each comes with a news story that has to be dealt with (pay, accept a penalty, or meet a condition)
+   before the airport can be bought for a small expansion fee. Once bought it must be connected — a route
+   from one of your airports with an aircraft assigned — within 1 game day of being shown, or a rival
+   takes it (a strike; 3 strikes end the run). Revenue is boosted and the boost grows with the network,
+   so profits keep up with the rising fees. News gets harder: costlier options, tougher conditions,
+   fewer ways to pay your way out, and two or three stories at once later on. */
+const SCN = {
+  every: 3 * DAY, window: DAY, strikes: 3, crash: -4e6, setup: 25e3,
+  revBase: 1.8, revStep: 0.04, revCap: 2.9,          // revenue multiplier = base + step × (airports − 1)
+  capital: { relaxed: 9, tuned: 6.5, brutal: 4 },  // starting capital = k × the home airport's expansion fee
+  creditPerPort: 0.6e6
+};
+const SCN_SERVICE_RANK = { basic: 0, std: 1, prem: 2 };
+const usPorts = () => Object.keys(AIRPORTS).filter(c => AIRPORTS[c].cc === 'US');
+const r10k = v => Math.round(v / 10e3) * 10e3;
+function scnFee(G, code, n = G.scn ? G.scn.n : 0) { return r10k((0.3e6 + 0.15e6 * AIRPORTS[code].tier) * (1 + 0.06 * n)); }
+const SCN_REF_FEE = 0.6e6;   // the standard expansion fee (a mid-size airport at the start); starting capital is a multiple of it
+function scnCapital(base, mode = 'tuned') { return r10k(SCN_REF_FEE * (SCN.capital[mode] || SCN.capital.tuned)); }
+function scnRevMult(G) { return G.scn ? Math.min(SCN.revCap, SCN.revBase + SCN.revStep * (G.scn.owned.length - 1)) : 1; }
+function newScenario({ name = 'Liberty Air', code = 'LB', base = 'DEN', cap = 'tuned' } = {}) {
+  const fee = scnFee({}, base, 0), cash = scnCapital(base, cap);
+  const G = newGame({ name, code, base, cash });
+  G.scn = { id: 'usa', cap, owned: [base], n: 0, strikes: 0, lost: [], won: [], cur: null, nextAt: G.t, result: null, startCash: cash, alert: null, log: [] };
+  spend(G, 'capex', fee);
+  news(G, `${name} builds its first station at ${base} for ${'$' + (fee / 1e3).toFixed(0)}k. Take over the USA!`, 'good');
+  return G;
+}
+// a route from an owned airport to the target with an aircraft assigned
+function scnConnected(G, code) {
+  return G.routes.some(r => (r.a === code || r.b === code) && G.fleet.some(p => p.route === r.id));
+}
+function scnNextTarget(G) {
+  const S = G.scn, taken = new Set([...S.owned, ...S.lost]);
+  const left = usPorts().filter(c => !taken.has(c));
+  if (!left.length) return null;
+  const near = c => Math.min(...S.owned.map(o => distOf(o, c)));
+  // early on: close, small airports. Later: big hubs and far-flung ones creep in.
+  const L = S.n, score = c => near(c) * (1 - Math.min(0.6, L / 40)) + 260 * AIRPORTS[c].tier * (L < 10 ? 1 : 0.4);
+  const ranked = left.sort((a, b) => score(a) - score(b));
+  return pick(ranked.slice(0, Math.min(3, ranked.length)));
+}
+/* news stories that gate each expansion. f = fee, L = expansion level. Options:
+   pay {amt} · rep {d} (reputation −d) · deadline {h} (deadline −h hours) · rivals {m, days} · delays {hrs, rep} · cond {test, v} */
+const SCN_NEWS = [
+  { id: 'permit', min: 0, max: 9, make: (c, f, L) => ({ title: `${AIRPORTS[c].city} fast-tracks your gate lease`, body: 'The airport board will sign once the filing fee clears.', opts: [{ k: 'pay', amt: 0.15 * f, label: 'Pay the filing fee' }] }) },
+  { id: 'noise', min: 1, make: (c, f, L) => ({ title: `Residents near ${c} protest jet noise`, body: 'The airport wants a noise-insulation fund before it will sign.', opts: [{ k: 'pay', amt: (0.3 + 0.02 * L) * f, label: 'Fund the insulation' }, { k: 'rep', d: 3 + Math.floor(L / 6), label: 'Ignore the protests' }] }) },
+  { id: 'service', min: 2, make: (c, f, L) => ({ title: `${AIRPORTS[c].city} council demands a proper onboard product`, body: L < 12 ? 'It will not approve an airline flying Basic service.' : 'Only Premium service will do for this city.', opts: [{ k: 'cond', test: 'service', v: L < 12 ? 1 : 2 }, ...(L < 20 ? [{ k: 'pay', amt: (0.5 + 0.03 * L) * f, label: 'Pay a community fund instead' }] : [])] }) },
+  { id: 'funds', min: 4, make: (c, f, L, G) => ({ title: `${AIRPORTS[c].city}'s airport authority asks for proof of funds`, body: 'It wants to see a healthy balance sheet before signing. Debt is subtracted.', opts: [{ k: 'cond', test: 'net', v: r10k(f * (1.0 + 0.08 * L)) }] }) },
+  { id: 'crew', min: 5, make: (c, f, L) => ({ title: `Ground handlers at ${c} threaten to strike`, body: 'They want a signing bonus before your aircraft are welcome.', opts: [{ k: 'pay', amt: 0.4 * f * (1 + L / 10), label: 'Settle with the union' }, { k: 'delays', hrs: 12, rep: 2, label: 'Ride it out: 12 h of delays' }] }) },
+  { id: 'demand', min: 6, make: (c, f, L, G) => { const y = G.days.length ? G.days[G.days.length - 1].pax : 0; return { title: `${AIRPORTS[c].city} wants proof that travellers will come`, body: 'Show the airport a busy network before the deadline. Cutting fares fills seats fast.', opts: [{ k: 'cond', test: 'pax', v: Math.max(250, Math.round(y * Math.min(0.95, 0.45 + 0.02 * L) / 10) * 10) }] }; } },
+  { id: 'lf', min: 8, make: (c, f, L) => ({ title: 'Analysts question your efficiency', body: `${c}'s airport wants a full-flights record: load factor on flights from now, over at least 10 flights.`, opts: [{ k: 'cond', test: 'lf', v: Math.min(0.9, 0.7 + 0.006 * L) }] }) },
+  { id: 'profit', min: 9, make: (c, f, L, G) => { const y = G.days.length ? (d => d.rev - (d.fuel + d.crew + d.mx + d.fees + d.service + d.lease + d.overhead + d.interest))(G.days[G.days.length - 1]) : 0; return { title: 'Investors demand profit before more expansion', body: 'Earn this much operating profit before the deadline.', opts: [{ k: 'cond', test: 'profit', v: r10k(Math.max(0.25 * f, y * Math.min(0.9, 0.35 + 0.02 * L))) }, ...(L < 16 ? [{ k: 'pay', amt: 1.1 * f, label: 'Raise equity at a discount' }] : [])] }; } },
+  { id: 'rival', min: 10, make: (c, f, L) => ({ title: `A rival bids for ${c}'s gates`, body: 'Outbid them, or let them in alongside you.', opts: [{ k: 'pay', amt: 0.7 * f * (1 + L / 12), label: 'Outbid the rival' }, { k: 'rivals', m: 1.35 + L / 100, days: 10, label: 'Share the airport' }] }) },
+  { id: 'storm', min: 11, make: (c, f, L) => ({ title: `Storm system heading for ${AIRPORTS[c].city}`, body: 'Ground crews may be stood down, and the deal could slip.', opts: [{ k: 'pay', amt: 0.5 * f * (1 + L / 15), label: 'Pay crews overtime' }, { k: 'deadline', h: 8, label: 'Accept a deadline 8 h sooner' }] }) },
+  { id: 'fleet', min: 12, make: (c, f, L, G) => ({ title: `${c} wants proof you can serve it`, body: 'Grow the fleet before the deadline. Aircraft on order count.', opts: [{ k: 'cond', test: 'fleet', v: G.fleet.length + 1 + (L >= 22 ? 1 : 0) }] }) },
+  { id: 'audit', min: 13, make: (c, f, L, G) => ({ title: 'The FAA audits your safety culture', body: 'Lift your reputation before the deadline. Premium service and on-time flights help.', opts: [{ k: 'cond', test: 'rep', v: Math.min(140, Math.round(G.rep * 100) + 1 + Math.floor(L / 16)) }, ...(L < 20 ? [{ k: 'pay', amt: 1.3 * f, label: 'Hire safety consultants' }] : [])] }) },
+  { id: 'debt', min: 14, make: (c, f, L, G) => ({ title: 'Regulators worry about airline debt', body: 'Bring debt down before you expand again.', opts: [{ k: 'cond', test: 'debt', v: r10k(Math.max(0, G.loan * 0.5)) }] }) },
+  { id: 'union', min: 16, make: (c, f, L) => ({ title: "Pilots' union wants a new contract", body: 'Expansion is frozen until the dispute is settled.', opts: [{ k: 'pay', amt: f * (1 + L / 15), label: 'Sign the new contract' }, { k: 'delays', hrs: 24, rep: 6, label: 'Hold out: 24 h of delays, reputation −6' }] }) }
+];
+function scnStories(G, code, fee, L) {
+  const count = L < 14 ? 1 : L < 24 ? 2 : 3;
+  const out = [], used = new Set();
+  for (let i = 0; i < count; i++) {
+    const pool = SCN_NEWS.filter(s => s.min <= L && (s.max == null || L <= s.max) && !used.has(s.id));
+    if (!pool.length) break;
+    let x = Math.random() * pool.reduce((a, s) => a + 1 + s.min, 0), s = pool[0];
+    for (const p of pool) if ((x -= 1 + p.min) < 0) { s = p; break; }
+    used.add(s.id);
+    const st = s.make(code, fee, L, G);
+    st.opts.forEach(o => { if (o.amt) o.amt = r10k(o.amt); });
+    out.push({ id: s.id, title: st.title, body: st.body, opts: st.opts, done: false, how: null });
+  }
+  return out;
+}
+function scnReveal(G) {
+  const S = G.scn, code = scnNextTarget(G);
+  if (!code) { S.result = 'won'; G.over = true; news(G, `🇺🇸 Every US airport has been claimed. ${G.name} finishes with ${S.owned.length} airports.`, 'good'); S.alert = { kind: 'end' }; return; }
+  const fee = scnFee(G, code);
+  S.cur = { code, fee, shown: G.t, due: G.t + SCN.window, bought: false, stories: scnStories(G, code, fee, S.n), acc: { pax: 0, seats: 0, flights: 0, pl: 0 } };
+  S.nextAt = G.t + SCN.every;
+  news(G, `📍 Expansion: ${code} (${AIRPORTS[code].city}) is up for grabs. Deal with the news, buy it for $${(fee / 1e3).toFixed(0)}k and connect it within 24 h.`, 'good');
+  S.alert = { kind: 'reveal', code };
+}
+function scnCondMet(G, o) {
+  const a = G.scn.cur.acc;
+  switch (o.test) {
+    case 'service': return SCN_SERVICE_RANK[G.service] >= o.v;
+    case 'net': return G.cash - G.loan >= o.v;
+    case 'pax': return a.pax >= o.v;
+    case 'lf': return a.flights >= 10 && a.seats > 0 && a.pax / a.seats >= o.v;
+    case 'profit': return a.pl >= o.v;
+    case 'fleet': return G.fleet.length >= o.v;
+    case 'rep': return G.rep * 100 >= o.v;
+    case 'debt': return G.loan <= o.v;
+  }
+  return false;
+}
+function scnCondNow(G, o) {   // current value for display
+  const a = G.scn.cur.acc;
+  return { service: SCN_SERVICE_RANK[G.service], net: G.cash - G.loan, pax: a.pax, lf: a.seats ? a.pax / a.seats : 0, profit: a.pl, fleet: G.fleet.length, rep: G.rep * 100, debt: G.loan }[o.test];
+}
+function scnAct(G, si, oi) {
+  const S = G.scn, c = S && S.cur; if (!c) return { ok: false };
+  const st = c.stories[si], o = st && st.opts[oi]; if (!o || st.done) return { ok: false };
+  if (o.k === 'cond') return { ok: false, msg: 'This one resolves itself once the condition is met' };
+  if (o.k === 'pay') { if (G.cash < o.amt) return { ok: false, msg: 'Not enough cash' }; spend(G, 'capex', o.amt); }
+  if (o.k === 'rep') G.rep = clamp(G.rep - o.d / 100, 0.5, 1.45);
+  if (o.k === 'deadline') c.due -= o.h * 60;
+  if (o.k === 'rivals') { G.events = G.events || []; G.events.push({ id: (G.newsSeq = (G.newsSeq || 0) + 1), kind: -1, t: G.t, until: G.t + o.days * DAY, days: o.days, title: `Rival moves into ${c.code}`, body: 'A competitor shares the gates you won.', tone: 'bad', scope: 'city', key: c.code, label: AIRPORTS[c.code].city, codes: [c.code], intl: false, rivals: +o.m.toFixed(2) }); }
+  if (o.k === 'delays') { for (const s of S.owned) G.weather[s] = { until: G.t + o.hrs * 60, sev: 1.2 }; G.rep = clamp(G.rep - o.rep / 100, 0.5, 1.45); }
+  st.done = true; st.how = oi;
+  news(G, `${st.title}: ${o.label || 'resolved'}.`, o.k === 'pay' ? 'info' : 'bad');
+  return { ok: true };
+}
+function scnReady(G) { const c = G.scn && G.scn.cur; return !!c && c.stories.every(s => s.done); }
+function scnBuy(G) {
+  const S = G.scn, c = S && S.cur; if (!c || c.bought) return { ok: false };
+  if (!scnReady(G)) return { ok: false, msg: 'Deal with the news first' };
+  if (G.cash < c.fee) return { ok: false, msg: 'Not enough cash for the expansion fee' };
+  spend(G, 'capex', c.fee); c.bought = true; S.owned.push(c.code);
+  news(G, `${c.code} bought for $${(c.fee / 1e3).toFixed(0)}k. Open a route to it and assign an aircraft before ${dateLabel(c.due)} ${clock(c.due)}.`, 'good');
+  return { ok: true };
+}
+function scnTick(G) {
+  const S = G.scn; if (!S || S.result) return;
+  const c = S.cur;
+  if (c) {
+    for (const st of c.stories) if (!st.done) { const i = st.opts.findIndex(o => o.k === 'cond' && scnCondMet(G, o)); if (i >= 0) { st.done = true; st.how = i; news(G, `✓ ${st.title}: condition met.`, 'good'); } }
+    if (c.bought && scnConnected(G, c.code)) {
+      S.won.push(c.code); S.n++; S.cur = null;
+      S.log.push({ code: c.code, t: G.t, ok: true });
+      news(G, `✈ ${c.code} connected! ${S.owned.length} airports in the network; revenue boost now ×${scnRevMult(G).toFixed(2)}.`, 'good');
+      S.alert = { kind: 'ok', code: c.code };
+    } else if (G.t >= c.due) {
+      const ready = scnReady(G);
+      S.strikes++; S.lost.push(c.code); S.n++; S.cur = null;
+      if (c.bought) { S.owned = S.owned.filter(x => x !== c.code); }
+      S.log.push({ code: c.code, t: G.t, ok: false, why: !ready ? 'news: ' + c.stories.filter(s => !s.done).map(s => s.id).join('+') : !c.bought ? 'not bought' : 'not connected' });
+      news(G, `✗ Missed the deadline: a rival claims ${c.code}. Strike ${S.strikes} of ${SCN.strikes}.`, 'bad');
+      S.alert = { kind: 'miss', code: c.code };
+      if (S.strikes >= SCN.strikes) { S.result = 'lost'; G.over = true; news(G, 'Three strikes: the board ends the expansion campaign.', 'bad'); S.alert = { kind: 'end' }; return; }
+    }
+  }
+  if (!S.cur && G.t >= S.nextAt) scnReveal(G);
+}
+// scenario-aware counters, fed from flights and the daily roll
+function scnCount(G, pax, seats, pl, flight) { const c = G.scn && G.scn.cur; if (!c) return; c.acc.pax += pax; c.acc.seats += seats; c.acc.pl += pl; if (flight) c.acc.flights++; }
+function scnScore(G) { const S = G.scn; return S ? Math.max(0, S.won.length * 1000 + Math.max(0, Math.round((G.cash - G.loan) / 1e5)) - S.strikes * 500) : 0; }
+
+const ENGINE = { SCN, SCN_NEWS, usPorts, scnFee, scnCapital, scnRevMult, newScenario, scnConnected, scnAct, scnReady, scnBuy, scnCondMet, scnCondNow, scnScore, AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1047,7 +1238,8 @@ function renderDash() {
   $('#bClock').textContent = E.clock(G.t);
   // onboarding
   const s1 = G.routes.length > 0, s2 = G.fleet.length > 0, s3 = G.fleet.some(x => x.route);
-  $('#startCard').hidden = s1 && s2 && s3;
+  $('#startCard').hidden = (s1 && s2 && s3) || !!G.scn;
+  renderScn();
   if (!$('#startCard').hidden) {
     $('#steps').innerHTML = [[s1, 'Open a route from ' + G.base, 'routes', 'Open'], [s2, 'Lease or buy an aircraft', 'fleet', 'Market'], [s3, 'Assign the aircraft to the route', 'fleet', 'Fleet']]
       .map(([d, t, v, b], i) => `<div class="${d ? 'done' : ''}"><i>${d ? '✓' : i + 1}</i><span>${t}</span>${d ? '' : `<button data-go="${v}" data-i="${i}">${b}</button>`}</div>`).join('');
@@ -1170,7 +1362,7 @@ $('#routeList').addEventListener('click', e => {
 });
 let pickDest = null;
 function openRouteSheet(from, to) {
-  $('#rFrom').innerHTML = G.stations.map(c => `<option value="${c}">${c} · ${esc(A[c].city)}</option>`).join('');
+  $('#rFrom').innerHTML = (G.scn ? G.scn.owned : G.stations).map(c => `<option value="${c}">${c} · ${esc(A[c].city)}</option>`).join('');
   $('#rFrom').value = typeof from === 'string' ? from : G.base; $('#rSearch').value = typeof to === 'string' ? to : ''; pickDest = typeof to === 'string' ? to : null; renderDest(); $('#ovRoute').hidden = false;
 }
 function renderDest() {
@@ -1178,6 +1370,7 @@ function renderDest() {
   const longest = Math.max(...Object.values(M).map(m => m.range));
   const flownTo = c => G.routes.find(r => [r.a, r.b].sort().join() === [from, c].sort().join());
   const list = Object.keys(A).filter(c => c !== from)
+    .filter(c => !G.scn || G.scn.owned.includes(c) || (G.scn.cur && G.scn.cur.code === c))
     .map(c => ({ ...E.marketInfo(G, from, c), route: flownTo(c) })).filter(m => m.nm <= longest && m.nm >= 60)
     .filter(m => !q || m.b.toLowerCase().includes(q) || A[m.b].city.toLowerCase().includes(q) || A[m.b].name.toLowerCase().includes(q))
     .sort((a, b) => (!!a.route - !!b.route) || (b.demand - b.rivals * 0.6) - (a.demand - a.rivals * 0.6));
@@ -1187,6 +1380,7 @@ function renderDest() {
       return `<button class="dest flown" data-own="${m.route.id}"><b>${m.b}<small>${esc(A[m.b].city)}</small></b><span class="c">You fly this</span>
       <span class="m">${m.nm.toLocaleString('en-US')} nm · ${n} aircraft on it · one route per city pair: for more flights, assign another aircraft to it. Tap to view the route.</span></button>`;
     }
+    if (m.locked.length) return `<button class="dest flown" data-lock="${m.b}"><b>${m.b}<small>${esc(A[m.b].city)}</small></b><span class="c">Buy it first</span><span class="m">Up for expansion: deal with its news and buy it on the Dashboard.</span></button>`;
     const fits = Object.values(M).filter(x => x.range >= m.nm).map(x => x.name);
     const on = pickDest === m.b, xc = E.newConnections(G, m.a, m.b);
     return `<button class="dest ${on ? 'on' : ''}" data-d="${m.b}"><b>${m.b}<small>${esc(A[m.b].city)}</small></b><span class="c">${on ? 'Open · ' + money(m.openCost) : money(m.openCost)}</span>
@@ -1196,13 +1390,16 @@ function renderDest() {
 $('#rFrom').onchange = () => { pickDest = null; renderDest(); };
 $('#rSearch').oninput = renderDest;
 $('#destList').onclick = e => {
+  const lk = e.target.closest('[data-lock]'); if (lk) { $('#ovRoute').hidden = true; show('dash'); toast(`Buy ${lk.dataset.lock} on the Dashboard first.`); return; }
   const own = e.target.closest('[data-own]');
   if (own) { const id = +own.dataset.own; $('#ovRoute').hidden = true; openRoutes.add(id); show('routes'); requestAnimationFrame(() => { const el = document.querySelector(`#routeList [data-r="${id}"]`); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }); return; }
   const b = e.target.closest('[data-d]'); if (!b) return;
   if (pickDest !== b.dataset.d) { pickDest = b.dataset.d; renderDest(); return; }
   const r = E.openRoute(G, $('#rFrom').value, pickDest);
   if (!r.ok) { toast(r.msg); return; }
-  fitMap(); $('#ovRoute').hidden = true; toast(`${r.route.a}–${r.route.b} is on sale. Assign an aircraft in Fleet.`); show('routes'); save();
+  fitMap(); $('#ovRoute').hidden = true;
+  if (G.scn && G.scn.cur && [r.route.a, r.route.b].includes(G.scn.cur.code)) { toast(`${r.route.a}–${r.route.b} is on sale. Now get or assign an aircraft for it.`); show('dash'); save(); return; }
+  toast(`${r.route.a}–${r.route.b} is on sale. Assign an aircraft in Fleet.`); show('routes'); save();
 };
 $('#bNewRoute').onclick = () => openRouteSheet();
 
@@ -1335,7 +1532,7 @@ $('#mkList').onclick = e => {
   const mr = mkRoute ? E.routeOf(G, mkRoute) : null, as = mr ? E.assign(G, r.plane.id, mr.id) : null;
   openPlanes.add(r.plane.id); $('#ovMarket').hidden = true;
   toast(as && as.ok ? `${r.plane.reg} ordered for delivery at ${r.plane.at}, assigned to ${mr.a} ⇄ ${mr.b}.` : `${r.plane.reg} ordered for delivery at ${r.plane.at}. Assign it to a route in Fleet.${as && !as.ok ? ' ' + as.msg + '.' : ''}`);
-  show('fleet'); save();
+  show(G.scn && G.scn.cur && mr && [mr.a, mr.b].includes(G.scn.cur.code) ? 'dash' : 'fleet'); save();
 };
 $('#bMarket').onclick = () => openMarket(null, null);
 $('#mkAt').onchange = e => { mkAt = e.target.value; };
@@ -1397,7 +1594,7 @@ $('#bRepay').onclick = () => { const r = E.repay(G, 5e6); if (!r.ok) toast(r.msg
 
 /* ---------------- airline ---------------- */
 function renderMore(force) {
-  $('#aTitle').textContent = G.name;
+  $('#aTitle').textContent = G.name; renderScnRec();
   $('#saveLine').textContent = (lastLocalSave ? `Autosaved on this device at ${realTime(lastLocalSave)}.` : 'Autosaves on this device.') + (cloud.state === 'ready' ? (cloudSavedAt ? ` Cloud autosave at ${realTime(cloudSavedAt)}.` : ' Cloud autosave every minute.') : '');
   const segHtml = Object.entries(E.SERVICE).map(([k, s]) => `<button data-v="${k}" class="${G.service === k ? 'on' : ''}">${s.label} · $${s.cost}/pax</button>`).join('');
   if (force || $('#segSvc').innerHTML !== segHtml) $('#segSvc').innerHTML = segHtml;
@@ -1405,23 +1602,143 @@ function renderMore(force) {
   $('#rec').innerHTML = [[G.paxTotal.toLocaleString('en-US'), 'passengers flown'], [G.flightsTotal.toLocaleString('en-US'), 'flights'], [G.fleet.length + ' / ' + seats, 'aircraft / seats'], [G.stations.length, 'stations'], [(G.xferTotal || 0).toLocaleString('en-US'), 'connecting boardings'], [E.dateLabel(G.t), 'day ' + (E.dayOf(G.t) + 1)]].map(([b, s]) => `<div><b class="num">${b}</b><span>${s}</span></div>`).join('');
 }
 $('#segSvc').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.service = b.dataset.v; renderMore(true); save(); };
-$('#bRename').onclick = () => { $('#sName').value = G.name; $('#sCode').value = G.code; renaming = true; $('#bFound').textContent = 'Save name'; $('#ovStart').hidden = false; };
-$('#bNew').onclick = e => { const b = e.target; if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again: lose this airline'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'New game'; }, 2600); return; } store.clear(); renaming = false; $('#bFound').textContent = 'Found the airline'; $('#ovStart').hidden = false; delete b.dataset.armed; b.textContent = 'New game'; };
+$('#bRename').onclick = () => { $('#sName').value = G.name; $('#sCode').value = G.code; renaming = true; $('#bFound').textContent = 'Save name'; startFields(false); $('#ovStart').hidden = false; };
+function startFields(on) { ['#segMode', '#lFree', '#scnPick', '#lScnCap', '#segScnCap', '#scnCapNote', '#lCash', '#segCash', '#sBase'].forEach(id => $(id).style.display = on ? '' : 'none'); $('#sBase').previousElementSibling.style.display = on ? '' : 'none'; }
+function openStart() { renaming = false; startFields(true); setMode(mode); $('#ovEnd').hidden = true; $('#ovStart').hidden = false; }
+$('#bNew').onclick = e => { const b = e.target; if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again: lose this airline'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'New game'; }, 2600); return; } store.clear(); openStart(); delete b.dataset.armed; b.textContent = 'New game'; };
 
 /* ---------------- start ---------------- */
-let renaming = false, startCash = 40;
-$('#sBase').innerHTML = Object.values(A).filter(a => ['US', 'CA', 'MX'].includes(a.cc)).map(a => `<option value="${a.code}" ${a.code === 'PAE' ? 'selected' : ''}>${a.code} · ${esc(a.name)}, ${esc(a.city)}</option>`).join('');
+let renaming = false, startCash = 40, mode = 'free', scnCap = 'tuned';
+function fillBases(ccs, pick) {
+  const cur = $('#sBase').value;
+  $('#sBase').innerHTML = Object.values(A).filter(a => ccs.includes(a.cc)).map(a => `<option value="${a.code}">${a.code} · ${esc(a.name)}, ${esc(a.city)}</option>`).join('');
+  $('#sBase').value = ccs.includes((A[cur] || {}).cc) ? cur : pick;
+}
+fillBases(['US', 'CA', 'MX'], 'PAE');
+const CAP_NAME = { brutal: 'Brutal', tuned: 'Tuned', relaxed: 'Relaxed' };
+function renderScnCap() {
+  const base = $('#sBase').value;
+  $('#segScnCap').innerHTML = ['brutal', 'tuned', 'relaxed'].map(k => `<button data-c="${k}" class="${k === scnCap ? 'on' : ''}">${CAP_NAME[k]}${k === 'tuned' ? ' ★' : ''}<small>${money(E.scnCapital(base, k))}</small></button>`).join('');
+  const fee = E.scnFee({}, base, 0), k = E.SCN.capital[scnCap];
+  $('#scnCapNote').textContent = `${k}× the standard $600k expansion fee. Building ${base} costs ${money(fee)} of it, leaving ${money(E.scnCapital(base, scnCap) - fee)} for your first aircraft and expansion. ${scnCap === 'tuned' ? 'Recommended: tight, but every test run survived the first two weeks.' : scnCap === 'brutal' ? 'One slip in week one and it is over.' : 'Room for a mistake or two.'}`;
+}
+function setMode(m) {
+  mode = m;
+  $('#segMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  const scn = m === 'scn';
+  $('#scnPick').hidden = !scn; $('#lFree').hidden = scn;
+  ['#lScnCap', '#segScnCap', '#scnCapNote'].forEach(id => $(id).hidden = !scn);
+  ['#lCash', '#segCash'].forEach(id => $(id).hidden = scn);
+  if (scn) { fillBases(['US'], 'DEN'); if ($('#sName').value === 'Cascade Air') { $('#sName').value = 'Liberty Air'; $('#sCode').value = 'LB'; } renderScnCap(); }
+  else { fillBases(['US', 'CA', 'MX'], 'PAE'); if ($('#sName').value === 'Liberty Air') { $('#sName').value = 'Cascade Air'; $('#sCode').value = 'CX'; } }
+  $('#bFound').textContent = renaming ? 'Save name' : scn ? 'Start the campaign' : 'Found the airline';
+}
+$('#segMode').onclick = e => { const b = e.target.closest('button'); if (b && !renaming) setMode(b.dataset.m); };
+$('#segScnCap').onclick = e => { const b = e.target.closest('button'); if (!b) return; scnCap = b.dataset.c; renderScnCap(); };
+$('#sBase').addEventListener('change', () => { if (mode === 'scn') renderScnCap(); });
 $('#segCash').onclick = e => { const b = e.target.closest('button'); if (!b) return; startCash = +b.dataset.v; $('#segCash').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
 $('#bFound').onclick = () => {
   const name = $('#sName').value.trim() || 'Cascade Air', code = ($('#sCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') + 'XX').slice(0, 2);
-  if (renaming && G) { G.name = name; G.code = code; renaming = false; $('#bFound').textContent = 'Found the airline'; }
-  else { G = E.newGame({ name, code, base: $('#sBase').value, cash: startCash * 1e6 }); G.log.unshift({ t: G.t, text: `${name} founded at ${G.base} with ${money(G.cash)}. Open a route to start.`, kind: 'good' }); fitMap(); }
+  if (renaming && G) { G.name = name; G.code = code; renaming = false; startFields(true); setMode(mode); }
+  else if (mode === 'scn') { G = E.newScenario({ name, code, base: $('#sBase').value, cap: scnCap }); overShown = false; scnSig = ''; sugSig = ''; setSpeed(10); fitMap(); show('dash'); }
+  else { G = E.newGame({ name, code, base: $('#sBase').value, cash: startCash * 1e6 }); overShown = false; G.log.unshift({ t: G.t, text: `${name} founded at ${G.base} with ${money(G.cash)}. Open a route to start.`, kind: 'good' }); fitMap(); }
   $('#ovStart').hidden = true; save(); renderView(true); renderHeader();
 };
+
+
+/* ---------------- scenario: Take over USA ---------------- */
+function setSpeed(v) { speed = v; document.querySelectorAll('#spd button').forEach(x => x.classList.toggle('on', +x.dataset.s === v)); }
+const fmtLeft = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
+const US_TOTAL = E.usPorts().length;
+function scnFrom(code) {   // best owned airport to connect a target from
+  const S = G.scn; let best = null;
+  for (const o of S.owned) { if (o === code) continue; const nm = E.distOf(o, code); if (nm < 100) continue; const sc = E.baseDemand(o, code) - 0.5 * E.rivalSeats(o, code) - nm / 40; if (!best || sc > best.sc) best = { o, sc }; }
+  return best ? best.o : S.owned.find(o => o !== code) || G.base;
+}
+const SVC_NAME = ['Basic', 'Standard', 'Premium'], SVC_KEY = ['basic', 'std', 'prem'];
+function condLine(o, si, oi) {
+  const now = E.scnCondNow(G, o), met = E.scnCondMet(G, o), a = G.scn.cur.acc;
+  const pct = v => Math.round(v * 100) + '%';
+  let txt = '', frac = 0, btn = '';
+  switch (o.test) {
+    case 'service': txt = `Onboard service: ${SVC_NAME[now]}, needs ${SVC_NAME[o.v]} or better`; frac = now / o.v; btn = met ? '' : `<button data-svc="${SVC_KEY[o.v]}">Switch to ${SVC_NAME[o.v]}</button>`; break;
+    case 'net': txt = `Net cash (cash − debt) ${money(now)} of ${money(o.v)}`; frac = now / o.v; break;
+    case 'pax': txt = `Passengers since the news ${Math.round(now).toLocaleString('en-US')} of ${o.v.toLocaleString('en-US')}`; frac = now / o.v; break;
+    case 'lf': txt = `Load factor since the news ${a.flights ? pct(now) : '–'} of ${pct(o.v)} · ${Math.min(10, a.flights)}/10 flights`; frac = a.flights >= 10 ? now / o.v : Math.min(now / o.v, a.flights / 10); break;
+    case 'profit': txt = `Operating profit since the news ${money(now)} of ${money(o.v)}`; frac = now / o.v; break;
+    case 'fleet': txt = `Aircraft, including orders: ${now} of ${o.v}`; frac = now / o.v; btn = met ? '' : `<button data-x="market">Get an aircraft</button>`; break;
+    case 'rep': txt = `Reputation ${Math.floor(now)} of ${o.v}`; frac = (now - 50) / (o.v - 50); btn = met || G.service === 'prem' ? '' : `<button data-svc="prem">Premium service helps</button>`; break;
+    case 'debt': txt = `Debt ${money(now)}, must be ${o.v ? 'at most ' + money(o.v) : 'repaid'}`; frac = now <= o.v ? 1 : o.v / now; btn = met ? '' : `<button data-x="money">Repay in Money</button>`; break;
+  }
+  return `<div class="cond">${met ? '✓ ' : ''}${txt}<div class="prog"><i style="width:${Math.round(clamp(frac, 0, 1) * 100)}%"></i></div></div>${btn}`;
+}
+function optBtn(o, si, oi, code) {
+  if (o.k === 'cond') return condLine(o, si, oi);
+  const extra = o.k === 'pay' ? ` · ${money(o.amt)}` : o.k === 'rep' ? ` (reputation −${o.d})` : o.k === 'rivals' ? ` (rival seats +${Math.round((o.m - 1) * 100)}% at ${code} for ${o.days} days)` : '';
+  return `<button data-st="${si}" data-o="${oi}" class="${o.k === 'pay' ? 'dark' : ''}" ${o.k === 'pay' && G.cash < o.amt ? 'disabled' : ''}>${esc(o.label)}${extra}</button>`;
+}
+let scnSig = '';
+function renderScn() {
+  const card = $('#scnCard'), S = G.scn;
+  card.hidden = !S; if (!S) return;
+  const c = S.cur, owned = S.owned.length;
+  const head = `<div class="sh"><b>★ Take over USA</b><span><span class="pg num">${owned} / ${US_TOTAL} airports</span><span class="strk" title="Strikes">${[0, 1, 2].map(i => `<i class="${i < S.strikes ? 'on' : ''}"></i>`).join('')}</span></span></div>
+    <div class="pbar" aria-hidden="true"><i style="width:${owned / US_TOTAL * 100}%"></i><i class="l" style="width:${S.lost.length / US_TOTAL * 100}%"></i></div>
+    <div class="hint">Revenue boost ×${E.scnRevMult(G).toFixed(2)} · strikes ${S.strikes} of ${E.SCN.strikes} · score ${E.scnScore(G).toLocaleString('en-US')}</div>`;
+  let body = '';
+  if (S.result) body = `<div class="tgt ${S.result === 'won' ? 'ok' : ''}"><b>${S.result === 'won' ? 'The USA is yours.' : S.result === 'broke' ? 'Out of money.' : 'Campaign over: three strikes.'}</b><div class="sact" style="margin-top:8px"><button class="pri" data-x="new">New game</button></div></div>`;
+  else if (!c) { const last = S.log[S.log.length - 1]; body = `<div class="tgt ${last && !last.ok ? '' : 'ok'}"><div class="th"><span><b style="font-size:20px">${last ? last.ok ? `${last.code} connected` : `${last.code} lost to a rival` : 'Next expansion'}</b></span><span class="due" id="scnDue"></span></div><p class="hint" style="margin:4px 0 0">The next airport goes up for expansion when this clock runs out. Build cash in the meantime: each deal costs more than the last.</p></div>`; }
+  else {
+    const a = A[c.code], ready = E.scnReady(G), route = G.routes.find(r => r.a === c.code || r.b === c.code), conn = E.scnConnected(G, c.code);
+    const other = route ? (route.a === c.code ? route.b : route.a) : null;
+    body = `<div class="tgt"><div class="th"><b>${c.code}<small>${esc(a.city)} · ${['', 'regional', 'mid-size', 'large hub', 'major hub'][a.tier]}</small></b><span class="due" id="scnDue"></span></div>
+      <div class="sstep ${ready ? 'done' : ''}"><i>${ready ? '✓' : 1}</i><div><b>Deal with the news</b>${c.stories.map((st, si) => `<div class="sstory ${st.done ? 'done' : ''}"><b>📰 ${esc(st.title)}</b>${st.done ? `<p>${st.opts[st.how].k === 'cond' ? 'Condition met.' : 'Resolved: ' + esc(st.opts[st.how].label || '') + '.'}</p>` : `<p>${esc(st.body)}</p><div class="opts">${st.opts.map((o, oi) => optBtn(o, si, oi, c.code)).join('')}</div>`}</div>`).join('')}</div></div>
+      <div class="sstep ${c.bought ? 'done' : ''}"><i>${c.bought ? '✓' : 2}</i><div><b>Buy ${c.code}</b>${c.bought ? '' : `<div class="sact" style="margin-top:6px"><button class="pri" data-x="buy" ${ready && G.cash >= c.fee ? '' : 'disabled'}>Buy ${c.code} · ${money(c.fee)}</button></div>${ready && G.cash < c.fee ? `<p class="hint" style="margin:4px 0 0">You need ${money(c.fee - G.cash)} more. Borrow in Money, or wait for today's flights.</p>` : ''}`}</div></div>
+      <div class="sstep ${conn ? 'done' : ''}"><i>${conn ? '✓' : 3}</i><div><b>Connect it</b><p class="hint" style="margin:2px 0 6px">${route ? `${route.a} ⇄ ${route.b} is open: assign an aircraft to it (orders count).` : 'Open a route to it from an airport you own, then assign an aircraft.'}</p>
+        ${c.bought && !conn ? `<div class="sact">${route ? `<button class="pri" data-x="getac" data-r="${route.id}" data-at="${other}">Get aircraft for ${route.a}–${route.b}</button>${G.fleet.some(p => !p.route) ? '<button data-x="fleet">Assign a parked aircraft</button>' : ''}` : `<button class="pri" data-x="route">Open route ${scnFrom(c.code)} ⇄ ${c.code}</button>`}</div>` : ''}</div></div></div>`;
+  }
+  const html = head + body;
+  if (html !== scnSig) { scnSig = html; card.innerHTML = html; }
+  const d = $('#scnDue');
+  if (d) { const left = c ? c.due - G.t : S.nextAt - G.t; d.textContent = c ? `${fmtLeft(left)} left` : `next in ${fmtLeft(left)}`; d.classList.toggle('hot', !!c && left < 360); }
+}
+$('#scnCard').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !G.scn) return;
+  const c = G.scn.cur;
+  if (b.dataset.svc) { G.service = b.dataset.svc; toast(`Onboard service set to ${E.SERVICE[G.service].label}.`); }
+  else if (b.dataset.st != null) { const r = E.scnAct(G, +b.dataset.st, +b.dataset.o); if (!r.ok && r.msg) toast(r.msg); }
+  else if (b.dataset.x === 'buy') { const r = E.scnBuy(G); if (!r.ok) toast(r.msg); else { toast(`${c.code} is yours. Now connect it.`); sugSig = ''; fitMap(); } }
+  else if (b.dataset.x === 'route' && c) openRouteSheet(scnFrom(c.code), c.code);
+  else if (b.dataset.x === 'getac') openMarket(b.dataset.at, +b.dataset.r);
+  else if (b.dataset.x === 'market') openMarket(null, null);
+  else if (b.dataset.x === 'fleet') show('fleet');
+  else if (b.dataset.x === 'money') show('money');
+  else if (b.dataset.x === 'new') openStart();
+  scnSig = ''; renderScn(); save();
+});
+function scnAlert(a) {
+  if (a.kind === 'reveal') { setSpeed(0); if (view !== 'dash') show('dash'); fitMap(); toast(`New expansion: ${a.code}, ${A[a.code].city}. Paused: you have 24 h once you resume.`); }
+  if (a.kind === 'ok') { toast(`✈ ${a.code} connected. ${G.scn.owned.length} of ${US_TOTAL} airports.`); fitMap(); }
+  if (a.kind === 'miss') toast(`✗ A rival claims ${a.code}. Strike ${G.scn.strikes} of ${E.SCN.strikes}.`);
+}
+function showEnd() {
+  const S = G.scn, days = E.dayOf(G.t) + 1;
+  const head = S.result === 'won' ? ['The USA is yours', `Every US airport has been claimed. ${G.name} owns ${S.owned.length} of them.`] : S.result === 'broke' ? ['Out of money', `Cash fell below −$${Math.abs(E.SCN.crash / 1e6)}M and the lenders stepped in.`] : ['Campaign over', 'Three expansions slipped to rivals, and the board has ended the campaign.'];
+  $('#endBody').innerHTML = `<h2>${head[0]}</h2><p>${esc(head[1])}</p><div class="endbig num">${E.scnScore(G).toLocaleString('en-US')}</div><div class="hint">score: 1,000 per airport connected, plus net cash in $100k, minus 500 per strike</div>
+    <div class="kv" style="margin-top:12px">${[[`${S.owned.length} / ${US_TOTAL}`, 'airports owned'], [S.won.length, 'expansions connected'], [S.strikes, 'strikes'], [days, 'days'], [money(G.cash - G.loan), 'net cash'], [G.paxTotal.toLocaleString('en-US'), 'passengers']].map(([b, t]) => `<div><b class="num">${b}</b><span>${t}</span></div>`).join('')}</div>`;
+  $('#ovEnd').hidden = false;
+}
+$('#bEndNew').onclick = () => openStart();
+function renderScnRec() {
+  const S = G.scn, box = $('#scnRec'); box.hidden = !S; if (!S) return;
+  const rows = S.log.slice().reverse().slice(0, 12).map(l => `<li><span class="${l.ok ? 'pos' : 'neg'}">${l.ok ? '✓' : '✗'} ${l.code}</span> <span class="hint">${esc(A[l.code].city)} · ${E.dateLabel(l.t)}${l.ok ? '' : ' · ' + esc(l.why || '')}</span></li>`).join('');
+  box.innerHTML = `<b>★ Take over USA</b><div class="kv" style="margin-top:8px">${[[`${S.owned.length} / ${US_TOTAL}`, 'airports owned'], [`${S.strikes} / ${E.SCN.strikes}`, 'strikes'], ['×' + E.scnRevMult(G).toFixed(2), 'revenue boost'], [E.scnScore(G).toLocaleString('en-US'), 'score'], [money(S.startCash), 'starting capital · ' + (CAP_NAME[S.cap] || S.cap)], [money(E.loanLimit(G)), 'credit line']].map(([b, t]) => `<div><b class="num">${b}</b><span>${t}</span></div>`).join('')}</div>${rows ? `<ul class="news" style="margin-top:8px">${rows}</ul>` : ''}`;
+}
 
 /* ---------------- suggestions ---------------- */
 let sugSig = '', sugs = [];
 function suggestions() {
+  if (G.scn) return (sugs = []);
   const sig = G.stations.join() + '|' + G.routes.map(r => r.a + r.b).join() + '|' + [...new Set(G.fleet.map(p => p.model))].join();
   if (sig === sugSig) return sugs; sugSig = sig;
   const reach = G.fleet.length ? Math.max(...G.fleet.map(p => M[p.model].range)) : M.B38M.range;
@@ -1504,6 +1821,7 @@ function fitMap() {
   if (!G) return;
   const pts = G.stations.map(c => A[c]);
   for (const r of G.routes) for (let f = 0; f <= 1; f += 0.25) pts.push(E.gcPoint(A[r.a], A[r.b], f));
+  if (G.scn) { G.scn.owned.forEach(c => pts.push(A[c])); if (G.scn.cur) pts.push(A[G.scn.cur.code]); }
   for (const sg of suggestions()) { pts.push(A[sg.code]); for (let f = 0.25; f < 1; f += 0.25) pts.push(E.gcPoint(A[sg.from], A[sg.code], f)); }
   const b = A[G.base];
   if (pts.length < 2) { mv.lat = b.lat; mv.lon = b.lon; mv.k = Math.max(6, Math.min(W, H) / 22); mapDirty = true; return; }
@@ -1581,6 +1899,21 @@ function drawMap() {
     ctx.fillText(lbl, x + 10 + lw > W - 6 ? x - 10 - lw : x + 10, y + 4);
     sg._x = x; sg._y = y;
   }
+  // scenario: owned airports without routes yet, and the expansion target
+  if (G.scn) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.font = '600 12px "Barlow Condensed", sans-serif';
+    for (const c of G.scn.owned) if (!G.stations.includes(c)) { const [x, y] = P(A[c].lat, wrapLon(A[c].lon)); ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = INK; ctx.fillText(c, x + 6, y - 5); }
+    const c = G.scn.cur;
+    if (c) {
+      const [x, y] = P(A[c.code].lat, wrapLon(A[c.code].lon)), ph = (performance.now() / 1200) % 1;
+      ctx.strokeStyle = `rgba(224,53,63,${0.6 * (1 - ph)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 8 + ph * 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = red; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      const lbl = `${c.bought ? 'Connect' : 'Expand'} · ${c.code} · ${fmtLeft(c.due - G.t)}`; ctx.font = '700 12px "Barlow Condensed", sans-serif';
+      const lw = ctx.measureText(lbl).width, lx = x + 12 + lw > W - 6 ? x - 12 - lw : x + 12;
+      ctx.fillStyle = 'rgba(224,53,63,.92)'; ctx.fillRect(lx - 4, y - 9, lw + 8, 17); ctx.fillStyle = '#fff'; ctx.fillText(lbl, lx, y + 4);
+      G.scn._tx = x; G.scn._ty = y;
+    }
+  }
   // stations
   const ink = INK;
   ctx.font = '600 12px "Barlow Condensed", sans-serif';
@@ -1618,6 +1951,7 @@ cv.addEventListener('pointermove', e => { if (!gest || !ptr.has(e.pointerId)) re
   if (gest.pinch) return; const dx = pts[0][0] - gest.x, dy = pts[0][1] - gest.y; if (Math.hypot(dx, dy) > 6) gest.moved = true;
   if (gest.moved) { mv.lon = gest.lon0 - dx / kx(); mv.lat = Math.max(-75, Math.min(80, gest.lat0 + dy / mv.k)); mapDirty = true; } });
 const endP = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId);
+  if (gest && !gest.pinch && !gest.moved && G.scn && G.scn.cur && G.scn._tx != null && Math.hypot(G.scn._tx - gest.x, G.scn._ty - gest.y) < 22) { const c = G.scn.cur; ptr.clear(); gest = null; if (c.bought && !G.routes.some(r => r.a === c.code || r.b === c.code)) openRouteSheet(scnFrom(c.code), c.code); else $('#scnCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (gest && !gest.pinch && !gest.moved) { const sg = sugs.find(x => x._x != null && Math.hypot(x._x - gest.x, x._y - gest.y) < 18); if (sg) { ptr.clear(); gest = null; openRouteSheet(sg.from, sg.code); return; } }
   if (gest && !gest.pinch && !gest.moved) { tapped = null; let bd = 22; for (const p of G.fleet) { if (p.state !== 'air') continue; const c = p.cur, q = E.gcPoint(A[c.from], A[c.to], (G.t - c.dep) / (c.arr - c.dep)); const [x, y] = P(q.lat, wrapLon(q.lon)); const d = Math.hypot(x - gest.x, y - gest.y); if (d < bd) { bd = d; tapped = p; } } }
   if (!ptr.size) gest = null; };
@@ -1637,7 +1971,7 @@ const validSave = o => !!(o && o.v === 1 && typeof o.t === 'number' && typeof o.
 function loadGame(o, from) {
   if (!validSave(o)) { toast('That is not a Jetstream save.'); return false; }
   o.lastReal = Date.now();
-  E.trimNews(o); G = o; overShown = !!G.over; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
+  E.trimNews(o); G = o; overShown = !!G.over; scnSig = ''; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
   ['#ovSave', '#ovStart'].forEach(id => $(id).hidden = true);
   fitMap(); save(); renderHeader(); show('dash');
   toast(`Loaded ${G.name} from ${from}.`);
@@ -1773,7 +2107,8 @@ function frame(now) {
     acc += dt * speed;
     while (acc >= 1) { E.step(G, Math.min(5, Math.floor(acc))); acc -= Math.min(5, Math.floor(acc)); if (acc > 600) acc = 0; }
   }
-  if (G && G.over && !overShown) { overShown = true; speed = 0; toast('Your airline has ceased operations. Start a new game in the Airline tab.'); }
+  if (G && G.scn && G.scn.alert) { const a = G.scn.alert; G.scn.alert = null; scnAlert(a); }
+  if (G && G.over && !overShown) { overShown = true; setSpeed(0); if (G.scn) { scnSig = ''; renderScn(); showEnd(); } else toast('Your airline has ceased operations. Start a new game in the Airline tab.'); }
   drawMap();
   if (G && now - lastUi > 250) { lastUi = now; renderHeader(); renderView(false); }
   if (now - lastSave > 10000) { lastSave = now; save(); }
@@ -1788,7 +2123,7 @@ const saved = store.get();
 if (saved && saved.v === 1 && !saved.over) {
   E.trimNews(saved); G = saved;
   const away = Date.now() - (G.lastReal || Date.now());
-  if (away > 60e3 && G.fleet.length) {
+  if (away > 60e3 && G.fleet.length && !G.scn) {
     const r = E.catchUp(G, away, 1, E.DAY);
     if (r.flights > 0) { $('#awayText').textContent = `Your airline kept flying for ${Math.round(r.mins / 60)} game hours: ${r.flights} flights operated, cash ${money(r.cash, 1)}.`; $('#ovAway').hidden = false; }
   }
