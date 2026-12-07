@@ -690,6 +690,7 @@ function newsHits(ev, a, b) {
 }
 function activeNews(G) { return (G.events || []).filter(e => e.until > G.t); }
 const NEWS_EXTRA = 0.4;   // chance of a second story on any day
+const NEWS_MAX = 2;       // never more than this many stories running at once
 const NEWS_CAP = { demand: [0.5, 1.6], rivals: [0.4, 1.8], fuel: [0.75, 1.4] };   // overlapping stories never stack past these
 function newsMult(G, a, b, field) {
   let m = 1; for (const e of G.events || []) if (e[field] && e.until > G.t && newsHits(e, a, b)) m *= e[field];
@@ -707,8 +708,18 @@ function newsEffect(e) {
   if (e.delay) out.push('Delays');
   return out.join(', ') + ' on ' + (e.intl && e.scope === 'country' ? 'international ' + where : where);
 }
+// end the oldest running stories early so at most `keep` remain (their delays end with them)
+function trimNews(G, keep = NEWS_MAX) {
+  const live = activeNews(G).sort((a, b) => a.t - b.t);
+  while (live.length > keep) {
+    const e = live.shift();
+    for (const c in G.weather) if (G.weather[c].until === e.until) G.weather[c].until = G.t;
+    e.until = G.t; e.cut = true;
+  }
+}
 function addDailyNews(G) {
   G.events = (G.events || []).filter(e => e.until > G.t - 3 * DAY).slice(-19);
+  trimNews(G, NEWS_MAX - 1);
   const ev = makeNews(G); G.events.push(ev);
   news(G, `📰 ${ev.title}. ${newsEffect(ev)} for ${ev.days} day${ev.days === 1 ? '' : 's'}.`, ev.tone);
   return ev;
@@ -988,7 +999,7 @@ function loanLimit(G) { return 30e6 + G.fleet.filter(p => p.owned).reduce((s, p)
 function borrow(G, amt) { amt = Math.min(amt, loanLimit(G) - G.loan); if (amt <= 0) return { ok: false, msg: 'Credit limit reached' }; G.loan += amt; G.cash += amt; news(G, `Borrowed $${(amt / 1e6).toFixed(1)}M at 7.5%.`); return { ok: true }; }
 function repay(G, amt) { amt = Math.min(amt, G.loan, Math.max(0, G.cash)); if (amt <= 0) return { ok: false, msg: 'Nothing to repay' }; G.loan -= amt; G.cash -= amt; news(G, `Repaid $${(amt / 1e6).toFixed(1)}M of debt.`); return { ok: true }; }
 
-const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1063,13 +1074,13 @@ function renderWorldNews() {
   const evs = (G.events || []).slice().reverse(), now = G.t;
   const sig = evs.map(e => e.id + (e.until > now ? ':' + Math.ceil((e.until - now) / E.DAY) : ':x')).join() + G.routes.length;
   if (sig === wnSig) return; wnSig = sig;
-  if (!evs.length) { $('#worldNews').innerHTML = '<p class="hint" style="margin:0">One or two stories break each day: one at midnight, and sometimes a second during the day. Some lift demand, some cut it, and some change what rivals fly or what fuel costs.</p>'; return; }
-  const live = evs.filter(e => e.until > now), done = evs.filter(e => e.until <= now).slice(0, Math.max(0, 5 - live.length));
+  if (!evs.length) { $('#worldNews').innerHTML = '<p class="hint" style="margin:0">One or two stories break each day, and at most two run at once: when a new one breaks, the oldest ends. Some lift demand, some cut it, and some change what rivals fly or what fuel costs.</p>'; return; }
+  const live = evs.filter(e => e.until > now), done = evs.filter(e => e.until <= now).slice(0, 1);
   const mine = e => e.fuel ? G.routes.length > 0 : G.routes.some(r => E.newsHits(e, r.a, r.b));
   $('#worldNews').innerHTML = [...live, ...done].map(e => {
     const on = e.until > now, left = Math.ceil((e.until - now) / E.DAY);
     return `<article class="wn ${e.tone} ${on ? '' : 'old'}"><div class="wnt"><b>${esc(e.title)}</b>${on && mine(e) ? '<span class="wnmine">Your routes</span>' : ''}</div>
-      <p>${esc(e.body)}</p><div class="wne"><span class="eff">${esc(E.newsEffect(e))}</span><span>${on ? `${left} day${left === 1 ? '' : 's'} left` : 'Over'} · ${E.dateLabel(e.t)}</span></div></article>`;
+      <p>${esc(e.body)}</p><div class="wne"><span class="eff">${esc(E.newsEffect(e))}</span><span>${on ? `${left} day${left === 1 ? '' : 's'} left` : e.cut ? 'Overtaken by newer news' : 'Over'} · ${E.dateLabel(e.t)}</span></div></article>`;
   }).join('');
 }
 $('#steps').onclick = e => { const b = e.target.closest('button[data-go]'); if (!b) return; if (b.dataset.i === '0') openRouteSheet(); else if (b.dataset.i === '1') openMarket(); else show('fleet'); };
@@ -1626,7 +1637,7 @@ const validSave = o => !!(o && o.v === 1 && typeof o.t === 'number' && typeof o.
 function loadGame(o, from) {
   if (!validSave(o)) { toast('That is not a Jetstream save.'); return false; }
   o.lastReal = Date.now();
-  G = o; overShown = !!G.over; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
+  E.trimNews(o); G = o; overShown = !!G.over; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
   ['#ovSave', '#ovStart'].forEach(id => $(id).hidden = true);
   fitMap(); save(); renderHeader(); show('dash');
   toast(`Loaded ${G.name} from ${from}.`);
@@ -1775,7 +1786,7 @@ window.addEventListener('pagehide', () => { save(); cloudAutosave(); });
 /* boot */
 const saved = store.get();
 if (saved && saved.v === 1 && !saved.over) {
-  G = saved;
+  E.trimNews(saved); G = saved;
   const away = Date.now() - (G.lastReal || Date.now());
   if (away > 60e3 && G.fleet.length) {
     const r = E.catchUp(G, away, 1, E.DAY);
