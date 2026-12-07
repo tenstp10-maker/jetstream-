@@ -103,6 +103,7 @@ h3{font:700 17px var(--f);margin:18px 0 8px}
       <div class="steps" id="steps"></div>
     </div>
     <div class="board"><h4><span>NEXT DEPARTURES</span><span id="bClock">06:00</span></h4><div id="board"></div></div>
+    <div class="card wnews"><h3 style="margin-top:0">World news</h3><div id="worldNews"></div></div>
     <div class="card"><h3 style="margin-top:0">Ops log</h3><ul class="news" id="news"></ul></div>
   </div>
 </section>
@@ -413,6 +414,14 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .autotop input:checked{background:var(--good)}.autotop input:checked::after{transform:translateX(20px)}
 .autotop input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .mc.short{opacity:.6}
+.wn{padding:10px 0;border-top:1px solid var(--line)}.wn:first-child{border-top:0;padding-top:0}
+.wn .wnt{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.wn .wnt b{font-size:16px;line-height:1.25}
+.wn p{margin:3px 0 5px;font-size:14px;color:var(--dim)}
+.wn .wne{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.wn .eff{font-weight:700;border-radius:6px;padding:1px 7px}
+.wn.good .eff{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}.wn.bad .eff{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.wn.old{opacity:.55}.wnmine{flex:none;font:600 11px var(--f);letter-spacing:.03em;text-transform:uppercase;background:var(--navy);color:#fff;border-radius:6px;padding:2px 6px;margin-top:2px}
+.wnline{font-size:13.5px;font-weight:600;margin:6px 0 2px;padding:5px 9px;border-radius:8px}.wnline.good{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}.wnline.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .dest.flown{opacity:.75;border-style:dashed}.dest.flown .c{color:var(--dim);font-weight:600}
 </style>
 <script>
@@ -544,7 +553,7 @@ function routeKey(a, b) { return [a, b].sort().join('-'); }
 function newGame({ name = 'Cascade Air', code = 'CX', base = 'PAE', cash = 40e6 } = {}) {
   return {
     v: 1, name, code, base, t: 6 * 60, cash, loan: 0, rep: 1, service: 'std', fuel: 0.82,
-    routes: [], fleet: [], days: [], today: blankDay(0), log: [], weather: {}, boost: {},
+    routes: [], fleet: [], days: [], today: blankDay(0), log: [], weather: {}, boost: {}, events: [],
     stations: [base], paxTotal: 0, flightsTotal: 0, seq: 1, over: false, lastReal: Date.now()
   };
 }
@@ -598,7 +607,7 @@ function rotationsPerDay(model, nm) {
 }
 function localForecast(G, r, fare = r.fare, S = plannedSeats(G, r)) {   // nonstop passengers only
   const ref = refFare(r.nm);
-  const D = baseDemand(r.a, r.b) * boostOf(G, r), C = rivalSeats(r.a, r.b);
+  const D = baseDemand(r.a, r.b) * boostOf(G, r), C = rivalsFor(G, r.a, r.b);
   if (S <= 0) return { pax: 0, seats: 0, lf: 0, demand: D, rivals: C, ref };
   const pull = G.rep * SERVICE[G.service].pull * Math.pow(ref / fare, 2.2);
   const share = (S * pull) / (S * pull + C);
@@ -614,12 +623,95 @@ function forecast(G, r, fare = r.fare) {
   const x = n && fare === r.fare ? n.xfer : 0;
   return { ...f, local: f.pax, xfer: x, xrev: x && n ? n.xrev : 0, pax: f.pax + x, lf: f.seats ? (f.pax + x) / f.seats : 0 };
 }
-function boostOf(G, r) {
-  let m = 1;
-  for (const c of [r.a, r.b]) { const b = G.boost[c]; if (b && b.until > G.t) m *= b.mult; }
-  return m;
-}
+function boostOf(G, r) { return pairBoost(G, r.a, r.b); }
 function boostAt(G, c) { const b = G.boost[c]; return b && b.until > G.t ? b.mult : 1; }
+function pairBoost(G, a, b) { return boostAt(G, a) * boostAt(G, b) * newsMult(G, a, b, 'demand'); }
+
+/* ---------------- world news ----------------
+   One story a day (at midnight) causes a temporary shock: demand up or down, rival seats up or down,
+   a fuel price swing, or delays. Each story has a scope (a city, a country, a region, international
+   routes, or everything) and lasts a few days. Effects multiply into demand (pairBoost), rival seats
+   (rivalsFor), fuel (fuelPrice) and delays (G.weather). */
+const COUNTRY = { US: 'the United States', CA: 'Canada', MX: 'Mexico', IS: 'Iceland', IE: 'Ireland', GB: 'the UK', FR: 'France', NL: 'the Netherlands', DE: 'Germany', AE: 'the UAE', JP: 'Japan', KR: 'South Korea', CN: 'China', TW: 'Taiwan', HK: 'Hong Kong', SG: 'Singapore', AU: 'Australia', NZ: 'New Zealand' };
+const REGION_OF = { US: 'na', CA: 'na', MX: 'na', IS: 'eu', IE: 'eu', GB: 'eu', FR: 'eu', NL: 'eu', DE: 'eu', AE: 'me', JP: 'as', KR: 'as', CN: 'as', TW: 'as', HK: 'as', SG: 'as', AU: 'oc', NZ: 'oc' };
+const REGION = { na: 'North America', eu: 'Europe', me: 'the Middle East', as: 'Asia', oc: 'Australia and New Zealand' };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+// scope: city | country | region | intl | all. Effects are multipliers; delay is a severity (0.6–1.4).
+const NEWS_KINDS = [
+  { w: 3, scope: 'city', demand: [1.25, 1.45], days: [2, 4], tone: 'good', make: t => [`${pick(['Tech giant', 'Medical', 'Energy', 'Finance'])} conference packs ${t} hotels`, `Thousands of delegates are heading to ${t}.`] },
+  { w: 3, scope: 'city', demand: [1.25, 1.4], days: [2, 3], tone: 'good', make: t => [`Sold-out music festival in ${t}`, `Fans are flying in from across the region.`] },
+  { w: 2, scope: 'city', demand: [1.3, 1.5], days: [1, 3], tone: 'good', make: t => [`${t} hosts a championship final`, `Supporters of both teams are booking flights.`] },
+  { w: 2, scope: 'city', demand: [1.15, 1.3], days: [4, 7], tone: 'good', make: t => [`Viral travel videos put ${t} on every bucket list`, `Search traffic for ${t} has doubled this week.`] },
+  { w: 2, scope: 'region', demand: [1.15, 1.25], days: [4, 7], tone: 'good', make: t => [`School holidays begin across ${t}`, `Families are heading off on vacation.`] },
+  { w: 2, scope: 'intl', demand: [1.1, 1.2], days: [4, 7], tone: 'good', make: () => [`Strong currencies spark an overseas travel boom`, `Travellers are taking advantage of favourable exchange rates.`] },
+  { w: 2, scope: 'city', demand: [0.6, 0.8], delay: [1.0, 1.3], days: [1, 3], tone: 'bad', make: t => [`Major storm bears down on ${t}`, `Officials urge travellers to postpone trips; expect delays.`] },
+  { w: 1, scope: 'country', demand: [0.8, 0.9], days: [3, 6], tone: 'bad', make: t => [`Health officials report an outbreak in ${t}`, `Some travellers are cancelling trips while it is contained.`] },
+  { w: 1, scope: 'all', demand: [0.93, 0.97], days: [3, 6], tone: 'bad', make: () => [`Recession fears hit business travel`, `Companies are freezing travel budgets.`] },
+  { w: 1, scope: 'region', demand: [0.75, 0.9], delay: [1.0, 1.3], days: [1, 2], tone: 'bad', make: t => [`Volcanic ash drifts over ${t}`, `Airspace is restricted; flights face long delays.`] },
+  { w: 1, scope: 'country', demand: [0.75, 0.85], intl: true, days: [3, 5], tone: 'bad', make: t => [`Political unrest in ${t}`, `Governments advise against non-essential travel.`] },
+  { w: 1, scope: 'country', delay: [0.8, 1.2], demand: [0.92, 0.96], days: [1, 2], tone: 'bad', make: t => [`Air traffic controllers strike in ${t}`, `Departures are being held on the ground.`] },
+  { w: 3, scope: 'country', rivals: [0.45, 0.65], days: [3, 5], tone: 'good', make: t => [`Pilots strike at a major airline in ${t}`, `Its passengers are looking for other ways to fly.`] },
+  { w: 2, scope: 'region', rivals: [0.65, 0.8], days: [4, 7], tone: 'good', make: t => [`A rival grounds its fleet in ${t} for safety inspections`, `Hundreds of its flights are cancelled.`] },
+  { w: 1, scope: 'country', rivals: [0.5, 0.65], days: [6, 10], tone: 'good', make: t => [`A struggling airline in ${t} suspends operations`, `Its routes are up for grabs.`] },
+  { w: 2, scope: 'city', rivals: [1.2, 1.4], days: [4, 7], tone: 'bad', make: t => [`Low-cost carrier opens a base in ${t}`, `Expect cheap fares and more competing seats.`] },
+  { w: 1, scope: 'region', rivals: [1.1, 1.2], days: [3, 6], tone: 'bad', make: t => [`Rival airlines add summer flights across ${t}`, `Competition is heating up.`] },
+  { w: 2, scope: 'all', fuel: [1.1, 1.2], days: [3, 5], tone: 'bad', make: () => [`Refinery outage sends jet fuel soaring`, `Airlines face a sudden jump in costs.`] },
+  { w: 2, scope: 'all', fuel: [0.8, 0.9], days: [4, 7], tone: 'good', make: () => [`Oil producers agree to pump more`, `Jet fuel prices are falling.`] },
+];
+const rr = ([a, b]) => a + Math.random() * (b - a);
+function newsCodes(scope, key) {
+  const all = Object.keys(AIRPORTS);
+  if (scope === 'city') return [key];
+  if (scope === 'country') return all.filter(c => AIRPORTS[c].cc === key);
+  if (scope === 'region') return all.filter(c => REGION_OF[AIRPORTS[c].cc] === key);
+  return null;     // intl / all: every airport
+}
+function makeNews(G) {
+  // no repeat of a story type that is still running
+  const busy = new Set(activeNews(G).map(e => e.kind)), pool = NEWS_KINDS.map((k, i) => ({ k, i })).filter(x => !busy.has(x.i));
+  const { k, i: kind } = (() => { let x = Math.random() * pool.reduce((s, x) => s + x.k.w, 0); for (const p of pool) if ((x -= p.k.w) < 0) return p; return pool[0]; })();
+  // 70% of local stories land where you fly, so most news matters to you
+  const mine = G.stations.length && Math.random() < 0.7, src = mine ? G.stations : Object.keys(AIRPORTS);
+  const anchor = pick(src), cc = AIRPORTS[anchor].cc, rg = REGION_OF[cc];
+  const key = k.scope === 'city' ? anchor : k.scope === 'country' ? cc : k.scope === 'region' ? rg : null;
+  const label = k.scope === 'city' ? AIRPORTS[anchor].city : k.scope === 'country' ? COUNTRY[cc] : k.scope === 'region' ? REGION[rg] : '';
+  const [title, body] = k.make(label);
+  const days = Math.round(rr(k.days));
+  const ev = { id: (G.newsSeq = (G.newsSeq || 0) + 1), kind, t: G.t, until: G.t + days * DAY, days, title, body, tone: k.tone, scope: k.scope, key, label, codes: newsCodes(k.scope, key), intl: !!k.intl || k.scope === 'intl' };
+  if (k.demand) ev.demand = +rr(k.demand).toFixed(2);
+  if (k.rivals) ev.rivals = +rr(k.rivals).toFixed(2);
+  if (k.fuel) ev.fuel = +rr(k.fuel).toFixed(2);
+  if (k.delay) { ev.delay = +rr(k.delay).toFixed(2); for (const c of G.stations) if (!ev.codes || ev.codes.includes(c)) G.weather[c] = { until: ev.until, sev: ev.delay }; }
+  return ev;
+}
+function newsHits(ev, a, b) {
+  if (ev.intl && AIRPORTS[a].cc === AIRPORTS[b].cc) return false;
+  return !ev.codes || ev.codes.includes(a) || ev.codes.includes(b);
+}
+function activeNews(G) { return (G.events || []).filter(e => e.until > G.t); }
+const NEWS_CAP = { demand: [0.5, 1.6], rivals: [0.4, 1.8], fuel: [0.75, 1.4] };   // overlapping stories never stack past these
+function newsMult(G, a, b, field) {
+  let m = 1; for (const e of G.events || []) if (e[field] && e.until > G.t && newsHits(e, a, b)) m *= e[field];
+  return clamp(m, ...NEWS_CAP[field]);
+}
+function rivalsFor(G, a, b) { return Math.round(rivalSeats(a, b) * newsMult(G, a, b, 'rivals') / 10) * 10; }
+function fuelPrice(G) { let m = 1; for (const e of G.events || []) if (e.fuel && e.until > G.t) m *= e.fuel; return G.fuel * clamp(m, ...NEWS_CAP.fuel); }
+function newsEffect(e) {
+  const pct = m => (m > 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
+  const where = e.scope === 'city' ? `routes to and from ${e.key}` : e.scope === 'country' ? `routes touching ${e.label}` : e.scope === 'region' ? `routes in and to ${e.label}` : e.intl ? 'international routes' : 'all routes';
+  const out = [];
+  if (e.demand) out.push(`Demand ${pct(e.demand)}`);
+  if (e.rivals) out.push(`Rival seats ${pct(e.rivals)}`);
+  if (e.fuel) return `Jet fuel ${pct(e.fuel)}`;
+  if (e.delay) out.push('Delays');
+  return out.join(', ') + ' on ' + (e.intl && e.scope === 'country' ? 'international ' + where : where);
+}
+function addDailyNews(G) {
+  G.events = (G.events || []).filter(e => e.until > G.t - 3 * DAY).slice(-19);
+  const ev = makeNews(G); G.events.push(ev);
+  news(G, `📰 ${ev.title}. ${newsEffect(ev)} for ${ev.days} day${ev.days === 1 ? '' : 's'}.`, ev.tone);
+  return ev;
+}
 
 /* ---------------- connecting passengers ----------------
    Any two of your routes that meet at an airport (X–H and H–Y) sell a one-stop
@@ -658,7 +750,7 @@ function network(G) {
       const fare = refFare(nm) * XF.discount * k;
       const freqF = clamp(0.35 + 0.65 * Math.min(o1.freq, o2.freq) / XF.freqFull, 0.35, 1);
       const pull = G.rep * SERVICE[G.service].pull * Math.pow(1 / k, 2.2) * XF.base * Math.pow(1 / circ, 2) * freqF;
-      const D = baseDemand(X, Y) * boostAt(G, X) * boostAt(G, Y), C = rivalSeats(X, Y);
+      const D = baseDemand(X, Y) * pairBoost(G, X, Y), C = rivalsFor(G, X, Y);
       const Sc = Math.min(o1.S, o2.S);
       const share = Math.min(XF.maxShare, (Sc * pull) / (Sc * pull + C));
       const want = D * share;
@@ -781,7 +873,7 @@ function depart(G, p) {
     xfer = f.pax > 0 ? Math.round(pax * f.xfer / f.pax) : 0;
     rev = (pax - xfer) * r.fare + (xfer ? xfer * f.xrev / f.xfer : 0);
   }
-  const fuel = M.burn * hrs * G.fuel, crew = M.crew * hrs, mx = M.mx * hrs;
+  const fuel = M.burn * hrs * fuelPrice(G), crew = M.crew * hrs, mx = M.mx * hrs;
   const fees = n.dir === 'ferry' ? TIER_FEE[AIRPORTS[n.to].tier] * 0.3 : TIER_FEE[AIRPORTS[p.at].tier] + M.seats * 4 + pax * 6;
   const svc = pax * SERVICE[G.service].cost;
   G.cash += rev; G.today.rev += rev;
@@ -832,14 +924,8 @@ function rollDay(G) {
     const sev = rnd(0.6, 1.4); G.weather[c] = { until: G.t + rnd(3, 9) * 60, sev };
     news(G, `${sev > 1.1 ? 'Storms' : 'Low cloud'} at ${c} today: expect departure delays.`, 'bad');
   }
-  if (Math.random() < 0.22) {
-    const pool = served.length > 1 ? served.filter(c => c !== G.base) : served;
-    const c = pool[Math.floor(Math.random() * pool.length)];
-    const what = [['A major conference', 1.35], ['A music festival', 1.3], ['School holidays', 1.25], ['A big game', 1.3]][Math.floor(Math.random() * 4)];
-    G.boost[c] = { mult: what[1], until: G.t + 3 * DAY };
-    news(G, `${what[0]} in ${AIRPORTS[c].city}: demand on ${c} routes up ${Math.round((what[1] - 1) * 100)}% for 3 days.`, 'good');
-  }
-  if (Math.abs(G.fuel - 0.8) > 0.18 && Math.random() < 0.5) news(G, `Jet fuel now $${(G.fuel * 3.04).toFixed(2)}/gal ($${G.fuel.toFixed(2)}/kg).`, G.fuel > 0.8 ? 'bad' : 'good');
+  addDailyNews(G);
+  if (Math.abs(G.fuel - 0.8) > 0.18 && Math.random() < 0.5) news(G, `Jet fuel now $${(fuelPrice(G) * 3.04).toFixed(2)}/gal ($${fuelPrice(G).toFixed(2)}/kg).`, G.fuel > 0.8 ? 'bad' : 'good');
   if (G.cash < -15e6) { G.over = true; news(G, 'Cash below −$15M: the airline has ceased operations.', 'bad'); }
   else if (G.cash < 0) news(G, 'Cash is negative. Take a loan or cut costs before you reach −$15M.', 'bad');
 }
@@ -898,7 +984,7 @@ function loanLimit(G) { return 30e6 + G.fleet.filter(p => p.owned).reduce((s, p)
 function borrow(G, amt) { amt = Math.min(amt, loanLimit(G) - G.loan); if (amt <= 0) return { ok: false, msg: 'Credit limit reached' }; G.loan += amt; G.cash += amt; news(G, `Borrowed $${(amt / 1e6).toFixed(1)}M at 7.5%.`); return { ok: true }; }
 function repay(G, amt) { amt = Math.min(amt, G.loan, Math.max(0, G.cash)); if (amt <= 0) return { ok: false, msg: 'Nothing to repay' }; G.loan -= amt; G.cash -= amt; news(G, `Repaid $${(amt / 1e6).toFixed(1)}M of debt.`); return { ok: true }; }
 
-const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+const ENGINE = { AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -966,6 +1052,21 @@ function renderDash() {
   const nl = G.log.slice(0, 7);
   const html = nl.length ? nl.map(l => `<li><time>${E.clock(l.t)}</time><span class="${l.kind}">${esc(l.text)}</span></li>`).join('') : '<li><time></time><span class="hint">Nothing yet. Open your first route.</span></li>';
   if ($('#news').innerHTML !== html) $('#news').innerHTML = html;
+  renderWorldNews();
+}
+let wnSig = '';
+function renderWorldNews() {
+  const evs = (G.events || []).slice().reverse(), now = G.t;
+  const sig = evs.map(e => e.id + (e.until > now ? ':' + Math.ceil((e.until - now) / E.DAY) : ':x')).join() + G.routes.length;
+  if (sig === wnSig) return; wnSig = sig;
+  if (!evs.length) { $('#worldNews').innerHTML = '<p class="hint" style="margin:0">A new story arrives every midnight. Some lift demand, some cut it, and some change what rivals fly or what fuel costs.</p>'; return; }
+  const live = evs.filter(e => e.until > now), done = evs.filter(e => e.until <= now).slice(0, Math.max(0, 5 - live.length));
+  const mine = e => e.fuel ? G.routes.length > 0 : G.routes.some(r => E.newsHits(e, r.a, r.b));
+  $('#worldNews').innerHTML = [...live, ...done].map(e => {
+    const on = e.until > now, left = Math.ceil((e.until - now) / E.DAY);
+    return `<article class="wn ${e.tone} ${on ? '' : 'old'}"><div class="wnt"><b>${esc(e.title)}</b>${on && mine(e) ? '<span class="wnmine">Your routes</span>' : ''}</div>
+      <p>${esc(e.body)}</p><div class="wne"><span class="eff">${esc(E.newsEffect(e))}</span><span>${on ? `${left} day${left === 1 ? '' : 's'} left` : 'Over'} · ${E.dateLabel(e.t)}</span></div></article>`;
+  }).join('');
 }
 $('#steps').onclick = e => { const b = e.target.closest('button[data-go]'); if (!b) return; if (b.dataset.i === '0') openRouteSheet(); else if (b.dataset.i === '1') openMarket(); else show('fleet'); };
 
@@ -983,7 +1084,7 @@ function routeLoad(st, f) { return st.lf != null ? st.lf : f.seats ? f.lf : null
 function routeMetric(x) { const k = routeSortKey; return k === 'dist' ? x.r.nm : k === 'demand' ? x.f.demand : k === 'load' ? routeLoad(x.st, x.f) : x.st.days ? x.st.profitDay : null; }
 function renderRoutes(force) {
   const net = E.network(G);
-  const sig = G.routes.map(r => r.id + ':' + r.fare + ':' + r.hist.length + ':' + G.fleet.filter(p => p.route === r.id).length + ':' + (net.routes[r.id] ? Math.round(net.routes[r.id].xfer) : '')).join('|') + G.rep.toFixed(2) + G.service + routeOrder + routeSortKey + [...openRoutes].join(',');
+  const sig = G.routes.map(r => r.id + ':' + r.fare + ':' + r.hist.length + ':' + G.fleet.filter(p => p.route === r.id).length + ':' + (net.routes[r.id] ? Math.round(net.routes[r.id].xfer) : '')).join('|') + G.rep.toFixed(2) + G.service + E.activeNews(G).map(e => e.id).join('.') + routeOrder + routeSortKey + [...openRoutes].join(',');
   if (!force && sig === routeSig) return; routeSig = sig;
   document.querySelectorAll('#routeKey button').forEach(b => { const on = b.dataset.k === routeSortKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('#routeSort button').forEach(b => { const on = b.dataset.o === routeOrder; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -1008,6 +1109,7 @@ function renderRoutes(force) {
       <button class="rhead" data-x="toggle" aria-expanded="${open}"><span class="rname">${r.a} ⇄ ${r.b}</span><span class="rprof num">${profit}</span><span class="rdem num">${Math.round(f.demand).toLocaleString("en-US")}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       ${open ? `<div class="rbody">
       <div class="hint">${esc(A[r.a].city)} – ${esc(A[r.b].city)} · ${r.nm.toLocaleString('en-US')} nm · demand is passengers per day each way</div>
+      ${E.activeNews(G).filter(e => !e.fuel && E.newsHits(e, r.a, r.b)).map(e => `<div class="wnline ${e.tone}">📰 ${esc(e.title)}: ${esc(E.newsEffect(e).split(' on ')[0])}, ${Math.ceil((e.until - G.t) / E.DAY)} day${Math.ceil((e.until - G.t) / E.DAY) === 1 ? '' : 's'} left</div>`).join('')}
       <div class="stats"><div><b>${lf}</b><span>load factor${st.days ? ' (7 d)' : ' (est.)'}</span></div><div><b>${(st.days ? Math.round(st.paxDay) : Math.round(f.pax * 2)).toLocaleString('en-US')}</b><span>pax / day</span></div><div><b class="${st.days ? cls(st.profitDay) : ''}">${st.days ? money(st.profitDay, 1) : '–'}</b><span>profit / day</span></div></div>
       ${xferBox(r, net.routes[r.id], f)}
       <div class="fare"><button class="dn" data-f="-25">−25</button><button class="dn" data-f="-5">−5</button><div class="fv"><b class="num">$${r.fare}</b><span>market $${f.ref}</span></div><button class="up" data-f="5">+5</button><button class="up" data-f="25">+25</button></div>
@@ -1021,7 +1123,7 @@ function xferBox(r, o, f) {
   if (!o.flows.length) return `<div class="xbox"><div class="xh"><span>Connecting passengers</span><b>0</b></div><div class="hint">Open more routes from ${r.a} or ${r.b} and travellers will connect through them onto this flight.</div></div>`;
   const full = o.local + o.xfer >= o.S * 0.995;
   return `<div class="xbox"><div class="xh"><span>Connecting</span><b>${Math.round(o.xfer)}/day each way</b></div>
-    <div class="hint">${Math.round(o.xfer / Math.max(1, o.local + o.xfer) * 100)}% of passengers on this route are connecting, paying $${Math.round(o.yield)} each for this leg (a share of their through fare). ${full ? '<span class="neg">Flights are full: more seats here would carry more connecting passengers.</span>' : ''}</div>
+    <div class="hint">${o.xfer < 0.5 ? `<span class="neg">Nonstop passengers fill every seat, so there is no room left for the ${o.flows.length} connecting market${o.flows.length === 1 ? '' : 's'} below. More seats here (or a bigger aircraft) would carry them.</span>` : `${Math.round(o.xfer / Math.max(1, o.local + o.xfer) * 100)}% of passengers on this route are connecting, paying $${Math.round(o.yield)} each for this leg (a share of their through fare). ${full ? '<span class="neg">Flights are full: more seats here would carry more connecting passengers.</span>' : ''}`}</div>
     <ul>${o.flows.slice(0, 4).map(x => flowLine(x)).join('')}</ul>${o.flows.length > 4 ? `<div class="hint">+ ${o.flows.length - 4} more connecting markets</div>` : ''}</div>`;
 }
 $('#routeKey').addEventListener('click', e => {
@@ -1229,7 +1331,7 @@ const plTable = T => PL.map(([k, l]) => `<tr><td>${l}</td><td class="${k === 're
 function renderMoney() {
   $('#mCash').textContent = money(G.cash); $('#mCash').className = 'big num ' + (G.cash < 0 ? 'neg' : '');
   $('#mDebt').textContent = money(G.loan); $('#mCredit').textContent = money(Math.max(0, E.loanLimit(G) - G.loan));
-  $('#mFuel').textContent = `$${(G.fuel * 3.04).toFixed(2)}/gal`;
+  $("#mFuel").textContent = `$${(E.fuelPrice(G) * 3.04).toFixed(2)}/gal`;
   const d = G.days.slice(-14), vals = d.map(todayProfit), mx = Math.max(1, ...vals.map(Math.abs));
   const bsig = d.map(T => T.day + ':' + Math.round(todayProfit(T))).join();
   if (bsig !== barSig) {
