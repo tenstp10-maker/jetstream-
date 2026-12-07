@@ -285,6 +285,8 @@ textarea#tCode{width:100%;margin-top:8px;border:1px solid var(--line);border-rad
 <div class="ov" id="ovMarket" hidden><div class="sheet">
   <div class="shead"><h2>Aircraft market</h2><button class="ghost" data-close>Close</button></div>
   <p class="hint" style="margin:0">Leases need a 2-month deposit and arrive tomorrow. Purchases arrive in 2 days and have no monthly cost.</p>
+  <label class="lbl" for="mkAt">Deliver to</label><select id="mkAt"></select>
+  <p class="hint" id="mkAtHint" style="margin:4px 0 0">Pick an airport on the route this aircraft will fly, so it doesn't need long empty positioning flights.</p>
   <div class="mk" id="mkList"></div>
 </div></div>
 <div class="ov" id="ovStart" hidden><div class="sheet start">
@@ -410,6 +412,7 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .autotop input::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
 .autotop input:checked{background:var(--good)}.autotop input:checked::after{transform:translateX(20px)}
 .autotop input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.mc.short{opacity:.6}
 .dest.flown{opacity:.75;border-style:dashed}.dest.flown .c{color:var(--dim);font-weight:600}
 </style>
 <script>
@@ -697,13 +700,14 @@ function setFare(G, id, fare) { const r = routeOf(G, id); if (r) r.fare = clamp(
 
 /* ---------------- fleet ---------------- */
 function regFor(G) { const n = 100 + G.fleet.length + Math.floor(G.seq % 7); return 'N' + n + G.code.toUpperCase().slice(0, 2); }
-function acquire(G, model, how) {
+function acquire(G, model, how, at) {
   const M = MODELS[model]; if (!M) return { ok: false, msg: 'Unknown type' };
+  if (!at || !(G.stations.includes(at) || at === G.base)) at = G.base;   // deliveries go to any airport you serve
   if (how === 'buy') { if (G.cash < M.price) return { ok: false, msg: 'Not enough cash to buy — lease, or take a loan' }; spend(G, 'capex', M.price); }
   else { const dep = M.lease * 2; if (G.cash < dep) return { ok: false, msg: 'Not enough cash for the 2-month lease deposit' }; spend(G, 'capex', dep); }
-  const p = { id: G.seq++, reg: regFor(G), model, owned: how === 'buy', bought: G.t, at: G.base, state: 'delivery', readyAt: G.t + (how === 'buy' ? 2 * DAY : DAY), route: null, wear: 0, hours: 0, cycles: 0, next: null, cur: null, deposit: how === 'buy' ? 0 : M.lease * 2 };
+  const p = { id: G.seq++, reg: regFor(G), model, owned: how === 'buy', bought: G.t, at, state: 'delivery', readyAt: G.t + (how === 'buy' ? 2 * DAY : DAY), route: null, wear: 0, hours: 0, cycles: 0, next: null, cur: null, deposit: how === 'buy' ? 0 : M.lease * 2 };
   G.fleet.push(p);
-  news(G, `${M.maker} ${M.name} ${p.reg} ${how === 'buy' ? 'purchased' : 'leased'}; delivery to ${G.base} ${how === 'buy' ? 'in 2 days' : 'tomorrow'}.`, 'good');
+  news(G, `${M.maker} ${M.name} ${p.reg} ${how === 'buy' ? 'purchased' : 'leased'}; delivery to ${at} ${how === 'buy' ? 'in 2 days' : 'tomorrow'}.`, 'good');
   return { ok: true, plane: p };
 }
 function planeValue(p) { const M = MODELS[p.model]; return M.price * Math.max(0.55, 0.85 - p.hours / 60000); }
@@ -1008,7 +1012,7 @@ function renderRoutes(force) {
       ${xferBox(r, net.routes[r.id], f)}
       <div class="fare"><button class="dn" data-f="-25">−25</button><button class="dn" data-f="-5">−5</button><div class="fv"><b class="num">$${r.fare}</b><span>market $${f.ref}</span></div><button class="up" data-f="5">+5</button><button class="up" data-f="25">+25</button></div>
       <div class="chips">${planes.length ? planes.map(p => `<span class="chip"><svg class="tailico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14L9 2h4l-4 12z"/></svg>${p.reg} · ${M[p.model].name}</span>`).join('') : '<span class="chip neg">No aircraft assigned</span>'}<span class="chip">rivals ${f.rivals} seats/day</span></div>
-      <div class="row2"><button data-x="close">Close route</button></div></div>` : ''}</div>`;
+      <div class="row2"><button data-x="buy">Get aircraft here</button><button data-x="close">Close route</button></div></div>` : ''}</div>`;
   }).join('');
 }
 const flowLine = (f, at) => `<li><span>${f.a} → ${f.b}${at ? '' : ` <small class="hint">via ${f.via}</small>`}</span><span>${Math.round(f.pax)}/day · $${Math.round(f.fare)}</span></li>`;
@@ -1041,6 +1045,7 @@ $('#routeList').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !r) return;
   if (b.dataset.x === 'toggle') { if (openRoutes.has(r.id)) openRoutes.delete(r.id); else openRoutes.add(r.id); $('#routeAll').textContent = openRoutes.size ? 'Collapse all' : 'Expand all'; renderRoutes(true); return; }
   if (b.dataset.f) { E.setFare(G, r.id, r.fare + +b.dataset.f); renderRoutes(true); }
+  if (b.dataset.x === 'buy') { const rt = E.routeOf(G, +b.closest('[data-r]').dataset.r); openMarket(rt.a, rt.id); return; }
   if (b.dataset.x === 'close') {
     if (b.dataset.armed) { E.closeRoute(G, r.id); openRoutes.delete(r.id); renderRoutes(true); toast(`Closed ${r.a}–${r.b}`); }
     else { b.dataset.armed = 1; b.textContent = 'Tap again to close'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Close route'; } }, 2500); }
@@ -1192,19 +1197,31 @@ $('#fleetList').addEventListener('click', e => {
     const r = E.dispose(G, id); if (!r.ok) toast(r.msg); renderFleet(true); save();
   }
 });
-function openMarket() {
-  $('#mkList').innerHTML = Object.entries(M).map(([k, m]) => `<div class="mc"><div class="t"><b>${m.maker} ${m.name}</b><span>${m.seats} seats</span></div>
+let mkAt = null, mkRoute = null;
+function openMarket(at, routeId = null) {
+  if (at) mkAt = at;
+  mkRoute = routeId; const mr = routeId ? E.routeOf(G, routeId) : null;
+  $('#mkAtHint').textContent = mr ? `The aircraft will be assigned to ${mr.a} ⇄ ${mr.b} (${mr.nm.toLocaleString('en-US')} nm) when it arrives. Types without the range for it are marked.` : 'Pick an airport on the route this aircraft will fly, so it doesn\'t need long empty positioning flights.';
+  if (!mkAt || !G.stations.includes(mkAt)) mkAt = G.base;
+  const nRoutes = c => G.routes.filter(r => r.a === c || r.b === c).length;
+  const list = [G.base, ...G.stations.filter(c => c !== G.base).sort()];
+  $('#mkAt').innerHTML = list.map(c => `<option value="${c}" ${c === mkAt ? 'selected' : ''}>${c} · ${esc(A[c].city)}${c === G.base ? ' (home base)' : ''} · ${nRoutes(c)} route${nRoutes(c) === 1 ? '' : 's'}</option>`).join('');
+  $('#mkList').innerHTML = Object.entries(M).map(([k, m]) => `<div class="mc${mr && m.range < mr.nm ? ' short' : ''}"><div class="t"><b>${m.maker} ${m.name}</b><span>${m.seats} seats</span></div>${mr && m.range < mr.nm ? `<div class="neg" style="font-size:13px;font-weight:600;margin:2px 0 4px">Range ${m.range.toLocaleString('en-US')} nm: too short for this ${mr.nm.toLocaleString('en-US')} nm route</div>` : ''}
     <div class="specs"><div><b>${m.range.toLocaleString('en-US')}</b>nm range</div><div><b>${m.spd}</b>kt cruise</div><div><b>${(m.burn / 1000).toFixed(1)} t</b>fuel / h</div><div><b>${m.turn} min</b>turnaround</div></div>
     <div class="row2"><button data-m="${k}" data-h="lease">Lease ${money(m.lease)}/mo</button><button class="pri" data-m="${k}" data-h="buy">Buy ${money(m.price)}</button></div></div>`).join('');
   $('#ovMarket').hidden = false;
 }
 $('#mkList').onclick = e => {
   const b = e.target.closest('button[data-m]'); if (!b) return;
-  const r = E.acquire(G, b.dataset.m, b.dataset.h);
+  const r = E.acquire(G, b.dataset.m, b.dataset.h, $('#mkAt').value);
   if (!r.ok) { toast(r.msg); return; }
-  openPlanes.add(r.plane.id); $('#ovMarket').hidden = true; toast(`${r.plane.reg} ordered. Assign it to a route in Fleet.`); show('fleet'); save();
+  const mr = mkRoute ? E.routeOf(G, mkRoute) : null, as = mr ? E.assign(G, r.plane.id, mr.id) : null;
+  openPlanes.add(r.plane.id); $('#ovMarket').hidden = true;
+  toast(as && as.ok ? `${r.plane.reg} ordered for delivery at ${r.plane.at}, assigned to ${mr.a} ⇄ ${mr.b}.` : `${r.plane.reg} ordered for delivery at ${r.plane.at}. Assign it to a route in Fleet.${as && !as.ok ? ' ' + as.msg + '.' : ''}`);
+  show('fleet'); save();
 };
-$('#bMarket').onclick = openMarket;
+$('#bMarket').onclick = () => openMarket(null, null);
+$('#mkAt').onchange = e => { mkAt = e.target.value; };
 
 /* ---------------- money ---------------- */
 const PL = [['rev', 'Ticket revenue'], ['fuel', 'Fuel'], ['crew', 'Crew'], ['mx', 'Maintenance'], ['fees', 'Airport & nav fees'], ['service', 'Onboard service'], ['lease', 'Aircraft leases'], ['overhead', 'Staff & stations'], ['interest', 'Interest']];
