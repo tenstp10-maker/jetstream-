@@ -147,7 +147,7 @@ h3{font:700 17px var(--f);margin:18px 0 8px}
 </style>
 <section class="view" id="v-routes">
   <div class="bar"><h2>Routes</h2><button class="pri" id="bNewRoute">+ Open route</button></div>
-  <div class="rtools" id="routeTools" hidden><div class="sortseg" id="routeSort" role="group" aria-label="Sort routes by profit"><span>Profit</span><button data-o="asc">Low → high</button><button data-o="desc">High → low</button></div><button class="ghost" id="routeAll" style="min-height:40px;padding:0 10px;font-size:14px">Expand all</button></div>
+  <div class="rtools" id="routeTools" hidden><div class="sortseg keyseg" id="routeKey" role="group" aria-label="Sort routes by"><span>Sort</span><button data-k="dist">Distance</button><button data-k="profit">Profit</button><button data-k="load">Load</button><button data-k="demand">Demand</button></div><div class="sortseg" id="routeSort" role="group" aria-label="Sort order"><button data-o="asc">Low → high</button><button data-o="desc">High → low</button></div><button class="ghost" id="routeAll" style="min-height:40px;padding:0 10px;font-size:14px">Expand all</button></div>
   <div class="rlist" id="routeList"></div>
 </section>
 <style>
@@ -400,7 +400,7 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .xbox .hint{font-size:13px;margin-top:4px}
 .hubtag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;background:var(--navy);color:#fff;font:600 11px var(--f);letter-spacing:.03em;vertical-align:2px}
 .dest .m .xc{color:var(--good);font-weight:600}
-#fleetTools{flex-wrap:wrap}#fleetTools .keyseg{flex:1 0 100%}#fleetTools .keyseg button{flex:1}
+#fleetTools,#routeTools{flex-wrap:wrap}#fleetTools .keyseg,#routeTools .keyseg{flex:1 0 100%}#fleetTools .keyseg button,#routeTools .keyseg button{flex:1;padding:0 4px}
 .autorow{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card2);border-radius:10px;padding:8px 12px;cursor:pointer}
 .autorow span{display:flex;flex-direction:column;gap:2px;font-size:15px}.autorow small{font-size:12.5px;color:var(--dim);line-height:1.3}
 .autorow input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:light-dark(#c9ced6,#3a4552);position:relative;cursor:pointer;transition:background .2s;margin:0}
@@ -967,28 +967,35 @@ function routeStats(r) {
   const n = Math.max(1, h.length);
   return { lf: s.seats ? s.pax / s.seats : null, paxDay: s.pax / n, profitDay: (s.rev - s.cost) / n, days: h.length };
 }
-let routeSig = '', routeOrder = 'asc';
+let routeSig = '', routeOrder = 'asc', routeSortKey = 'profit';
 const openRoutes = new Set();
-try { routeOrder = localStorage.getItem('jetstream_route_order') === 'desc' ? 'desc' : 'asc'; } catch (e) { }
+try { routeOrder = localStorage.getItem('jetstream_route_order') === 'desc' ? 'desc' : 'asc'; const k = localStorage.getItem('jetstream_route_key'); if (['dist', 'profit', 'load', 'demand'].includes(k)) routeSortKey = k; } catch (e) { }
+const ROUTE_COL = { dist: 'Distance', profit: 'Profit/day', load: 'Load', demand: 'Profit/day' };
+function routeLoad(st, f) { return st.lf != null ? st.lf : f.seats ? f.lf : null; }
+function routeMetric(x) { const k = routeSortKey; return k === 'dist' ? x.r.nm : k === 'demand' ? x.f.demand : k === 'load' ? routeLoad(x.st, x.f) : x.st.days ? x.st.profitDay : null; }
 function renderRoutes(force) {
   const net = E.network(G);
-  const sig = G.routes.map(r => r.id + ':' + r.fare + ':' + r.hist.length + ':' + G.fleet.filter(p => p.route === r.id).length + ':' + (net.routes[r.id] ? Math.round(net.routes[r.id].xfer) : '')).join('|') + G.rep.toFixed(2) + G.service + routeOrder + [...openRoutes].join(',');
+  const sig = G.routes.map(r => r.id + ':' + r.fare + ':' + r.hist.length + ':' + G.fleet.filter(p => p.route === r.id).length + ':' + (net.routes[r.id] ? Math.round(net.routes[r.id].xfer) : '')).join('|') + G.rep.toFixed(2) + G.service + routeOrder + routeSortKey + [...openRoutes].join(',');
   if (!force && sig === routeSig) return; routeSig = sig;
+  document.querySelectorAll('#routeKey button').forEach(b => { const on = b.dataset.k === routeSortKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('#routeSort button').forEach(b => { const on = b.dataset.o === routeOrder; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#routeTools').hidden = !G.routes.length;
   if (!G.routes.length) { $('#routeList').innerHTML = `<div class="empty">No routes yet. Open one from ${G.base}: longer, busier and leisure-heavy markets pay best.</div>`; return; }
   const rows = G.routes.map(r => ({ r, st: routeStats(r), f: E.forecast(G, r) }));
-  // sort by 7-day profit per day; routes with no flights yet always go last
+  // sort by the chosen key; routes with no value yet (no flights, or no aircraft for Load) always go last
   rows.sort((x, y) => {
-    const a = x.st.days ? x.st.profitDay : null, b = y.st.days ? y.st.profitDay : null;
+    const a = routeMetric(x), b = routeMetric(y);
     if (a == null && b == null) return x.r.id - y.r.id;
     if (a == null) return 1; if (b == null) return -1;
-    return routeOrder === 'asc' ? a - b : b - a;
+    return (routeOrder === 'asc' ? a - b : b - a) || x.r.id - y.r.id;
   });
-  $('#routeList').innerHTML = `<div class="rlabels" aria-hidden="true"><span>Route</span><span>Profit/day</span><span>Demand/day</span><span></span></div>` + rows.map(({ r, st, f }) => {
+  $('#routeList').innerHTML = `<div class="rlabels" aria-hidden="true"><span>Route</span><span>${ROUTE_COL[routeSortKey]}</span><span>Demand/day</span><span></span></div>` + rows.map(({ r, st, f }) => {
     const planes = G.fleet.filter(p => p.route === r.id), open = openRoutes.has(r.id);
     const lf = st.lf != null ? Math.round(st.lf * 100) + '%' : f.seats ? '~' + Math.round(f.lf * 100) + '%' : '–';
-    const profit = st.days ? `<b class="${cls(st.profitDay)}">${money(st.profitDay, 1)}</b>` : '<b title="No flights yet">–</b>';
+    const ld = routeLoad(st, f);
+    const profit = routeSortKey === 'dist' ? `<b>${r.nm.toLocaleString('en-US')} nm</b>`
+      : routeSortKey === 'load' ? (ld == null ? '<b title="No aircraft">–</b>' : `<b class="${ld < 0.6 ? 'neg' : ''}" title="${st.lf != null ? '7-day average' : 'estimate'}">${st.lf != null ? '' : '~'}${Math.round(ld * 100)}%</b>`)
+      : st.days ? `<b class="${cls(st.profitDay)}">${money(st.profitDay, 1)}</b>` : '<b title="No flights yet">–</b>';
     return `<div class="rc ${open ? 'open' : ''}" data-r="${r.id}">
       <button class="rhead" data-x="toggle" aria-expanded="${open}"><span class="rname">${r.a} ⇄ ${r.b}</span><span class="rprof num">${profit}</span><span class="rdem num">${Math.round(f.demand).toLocaleString("en-US")}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       ${open ? `<div class="rbody">
@@ -1009,6 +1016,12 @@ function xferBox(r, o, f) {
     <div class="hint">${Math.round(o.xfer / Math.max(1, o.local + o.xfer) * 100)}% of passengers on this route are connecting, paying $${Math.round(o.yield)} each for this leg (a share of their through fare). ${full ? '<span class="neg">Flights are full: more seats here would carry more connecting passengers.</span>' : ''}</div>
     <ul>${o.flows.slice(0, 4).map(x => flowLine(x)).join('')}</ul>${o.flows.length > 4 ? `<div class="hint">+ ${o.flows.length - 4} more connecting markets</div>` : ''}</div>`;
 }
+$('#routeKey').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  routeSortKey = b.dataset.k; routeOrder = 'desc';
+  try { localStorage.setItem('jetstream_route_key', routeSortKey); localStorage.setItem('jetstream_route_order', routeOrder); } catch (err) { }
+  renderRoutes(true);
+});
 $('#routeSort').addEventListener('click', e => {
   const b = e.target.closest('button[data-o]'); if (!b) return;
   routeOrder = b.dataset.o; try { localStorage.setItem('jetstream_route_order', routeOrder); } catch (err) { }
