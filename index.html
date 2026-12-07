@@ -711,9 +711,9 @@ function newsCodes(scope, key) {
   if (scope === 'region') return all.filter(c => REGION_OF[AIRPORTS[c].cc] === key);
   return null;     // intl / all: every airport
 }
-function makeNews(G) {
-  // no repeat of a story type that is still running
-  const busy = new Set(activeNews(G).map(e => e.kind)), pool = NEWS_KINDS.map((k, i) => ({ k, i })).filter(x => !busy.has(x.i));
+function makeNews(G, tone) {
+  // no repeat of a story type that is still running; tone picks from the good or the bad stories
+  const busy = new Set(activeNews(G).map(e => e.kind)), pool = NEWS_KINDS.map((k, i) => ({ k, i })).filter(x => !busy.has(x.i) && (!tone || x.k.tone === tone));
   const { k, i: kind } = (() => { let x = Math.random() * pool.reduce((s, x) => s + x.k.w, 0); for (const p of pool) if ((x -= p.k.w) < 0) return p; return pool[0]; })();
   // 70% of local stories land where you fly, so most news matters to you
   const mine = G.stations.length && Math.random() < 0.7, src = mine ? G.stations : Object.keys(AIRPORTS);
@@ -734,8 +734,8 @@ function newsHits(ev, a, b) {
   return !ev.codes || ev.codes.includes(a) || ev.codes.includes(b);
 }
 function activeNews(G) { return (G.events || []).filter(e => e.until > G.t); }
-const NEWS_EXTRA = 0.4;   // chance of a second story on any day
-const NEWS_MAX = 2;       // never more than this many stories running at once
+const NEWS_DAILY = 0.6;   // chance that a story breaks on any day (good or bad, 50/50)
+const NEWS_MAX = 1;       // one story running at a time: a new story replaces the last
 const NEWS_CAP = { demand: [0.5, 1.6], rivals: [0.4, 1.8], fuel: [0.75, 1.4] };   // overlapping stories never stack past these
 function newsMult(G, a, b, field) {
   let m = 1; for (const e of G.events || []) if (e[field] && e.until > G.t && newsHits(e, a, b)) m *= e[field];
@@ -755,17 +755,17 @@ function newsEffect(e) {
 }
 // end the oldest running stories early so at most `keep` remain (their delays end with them)
 function trimNews(G, keep = NEWS_MAX) {
-  const live = activeNews(G).sort((a, b) => a.t - b.t);
+  const live = activeNews(G).filter(e => e.kind >= 0).sort((a, b) => a.t - b.t);   // scenario deal effects (kind −1) are left alone
   while (live.length > keep) {
     const e = live.shift();
     for (const c in G.weather) if (G.weather[c].until === e.until) G.weather[c].until = G.t;
     e.until = G.t; e.cut = true;
   }
 }
-function addDailyNews(G) {
+function addDailyNews(G, tone = Math.random() < 0.5 ? 'good' : 'bad') {
   G.events = (G.events || []).filter(e => e.until > G.t - 3 * DAY).slice(-19);
   trimNews(G, NEWS_MAX - 1);
-  const ev = makeNews(G); G.events.push(ev);
+  const ev = makeNews(G, tone); G.events.push(ev);
   news(G, `📰 ${ev.title}. ${newsEffect(ev)} for ${ev.days} day${ev.days === 1 ? '' : 's'}.`, ev.tone);
   return ev;
 }
@@ -983,9 +983,9 @@ function rollDay(G) {
     const sev = rnd(0.6, 1.4); G.weather[c] = { until: G.t + rnd(3, 9) * 60, sev };
     news(G, `${sev > 1.1 ? 'Storms' : 'Low cloud'} at ${c} today: expect departure delays.`, 'bad');
   }
-  addDailyNews(G);
-  // sometimes a second story breaks during the day (never more than two a day)
-  G.newsExtraAt = Math.random() < NEWS_EXTRA ? G.t + Math.round(rnd(7, 19) * 60) : null;
+  // at most one story a day: 60% of days, half good and half bad
+  G.newsExtraAt = null;
+  if (Math.random() < NEWS_DAILY) addDailyNews(G);
   if (Math.abs(G.fuel - 0.8) > 0.18 && Math.random() < 0.5) news(G, `Jet fuel now $${(fuelPrice(G) * 3.04).toFixed(2)}/gal ($${fuelPrice(G).toFixed(2)}/kg).`, G.fuel > 0.8 ? 'bad' : 'good');
   const floor = G.scn ? SCN.crash : -15e6, fl = '−$' + Math.abs(floor / 1e6) + 'M';
   if (G.cash < floor) { G.over = true; if (G.scn) { G.scn.result = 'broke'; G.scn.alert = { kind: 'end' }; } news(G, `Cash below ${fl}: the airline has ceased operations.`, 'bad'); }
@@ -1000,7 +1000,6 @@ function step(G, dt) {      // dt in game minutes (≤ 5 recommended)
     const before = dayOf(G.t);
     G.t += h;
     if (dayOf(G.t) !== before) rollDay(G);
-    else if (G.newsExtraAt && G.t >= G.newsExtraAt) { G.newsExtraAt = null; addDailyNews(G); }
     if (G.scn) { scnTick(G); if (G.over) return; }
     for (const p of G.fleet) {
       if (p.state === 'delivery' && G.t >= p.readyAt) { p.state = 'ground'; p.readyAt = G.t; news(G, `${p.reg} delivered at ${p.at}.`, 'good'); }
