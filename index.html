@@ -689,6 +689,7 @@ function newsHits(ev, a, b) {
   return !ev.codes || ev.codes.includes(a) || ev.codes.includes(b);
 }
 function activeNews(G) { return (G.events || []).filter(e => e.until > G.t); }
+const NEWS_EXTRA = 0.4;   // chance of a second story on any day
 const NEWS_CAP = { demand: [0.5, 1.6], rivals: [0.4, 1.8], fuel: [0.75, 1.4] };   // overlapping stories never stack past these
 function newsMult(G, a, b, field) {
   let m = 1; for (const e of G.events || []) if (e[field] && e.until > G.t && newsHits(e, a, b)) m *= e[field];
@@ -925,6 +926,8 @@ function rollDay(G) {
     news(G, `${sev > 1.1 ? 'Storms' : 'Low cloud'} at ${c} today: expect departure delays.`, 'bad');
   }
   addDailyNews(G);
+  // sometimes a second story breaks during the day (never more than two a day)
+  G.newsExtraAt = Math.random() < NEWS_EXTRA ? G.t + Math.round(rnd(7, 19) * 60) : null;
   if (Math.abs(G.fuel - 0.8) > 0.18 && Math.random() < 0.5) news(G, `Jet fuel now $${(fuelPrice(G) * 3.04).toFixed(2)}/gal ($${fuelPrice(G).toFixed(2)}/kg).`, G.fuel > 0.8 ? 'bad' : 'good');
   if (G.cash < -15e6) { G.over = true; news(G, 'Cash below −$15M: the airline has ceased operations.', 'bad'); }
   else if (G.cash < 0) news(G, 'Cash is negative. Take a loan or cut costs before you reach −$15M.', 'bad');
@@ -938,6 +941,7 @@ function step(G, dt) {      // dt in game minutes (≤ 5 recommended)
     const before = dayOf(G.t);
     G.t += h;
     if (dayOf(G.t) !== before) rollDay(G);
+    else if (G.newsExtraAt && G.t >= G.newsExtraAt) { G.newsExtraAt = null; addDailyNews(G); }
     for (const p of G.fleet) {
       if (p.state === 'delivery' && G.t >= p.readyAt) { p.state = 'ground'; p.readyAt = G.t; news(G, `${p.reg} delivered at ${p.at}.`, 'good'); }
       if (p.state === 'mx' && G.t >= p.readyAt) { p.state = 'ground'; p.wear = 0; p.readyAt = G.t; news(G, `${p.reg} back in service.`); }
@@ -1059,7 +1063,7 @@ function renderWorldNews() {
   const evs = (G.events || []).slice().reverse(), now = G.t;
   const sig = evs.map(e => e.id + (e.until > now ? ':' + Math.ceil((e.until - now) / E.DAY) : ':x')).join() + G.routes.length;
   if (sig === wnSig) return; wnSig = sig;
-  if (!evs.length) { $('#worldNews').innerHTML = '<p class="hint" style="margin:0">A new story arrives every midnight. Some lift demand, some cut it, and some change what rivals fly or what fuel costs.</p>'; return; }
+  if (!evs.length) { $('#worldNews').innerHTML = '<p class="hint" style="margin:0">One or two stories break each day: one at midnight, and sometimes a second during the day. Some lift demand, some cut it, and some change what rivals fly or what fuel costs.</p>'; return; }
   const live = evs.filter(e => e.until > now), done = evs.filter(e => e.until <= now).slice(0, Math.max(0, 5 - live.length));
   const mine = e => e.fuel ? G.routes.length > 0 : G.routes.some(r => E.newsHits(e, r.a, r.b));
   $('#worldNews').innerHTML = [...live, ...done].map(e => {
