@@ -636,7 +636,17 @@ function closeRoute(G, id) {
   G.fleet.forEach(p => { if (p.route === id) p.route = null; });
   G.routes = G.routes.filter(x => x !== r);
   news(G, `Route ${r.a}–${r.b} closed.`);
-  return { ok: true };
+  const gone = pruneStations(G);
+  if (gone.length) news(G, `${gone.join(' and ')} dropped from your network (no routes left), saving $${(2.5 * gone.length).toFixed(1).replace('.0', '')}k a day in overhead.`, 'info');
+  return { ok: true, dropped: gone };
+}
+// an airport with no routes left stops being a station (and stops costing overhead); the home base always stays
+function pruneStations(G) {
+  const used = new Set([G.base]);
+  for (const r of G.routes) { used.add(r.a); used.add(r.b); }
+  const gone = G.stations.filter(c => !used.has(c));
+  if (gone.length) G.stations = G.stations.filter(c => used.has(c));
+  return gone;
 }
 // planned seats per day per direction on a route, from the aircraft assigned
 function plannedSeats(G, r) {
@@ -1198,7 +1208,7 @@ function scnTick(G) {
 function scnCount(G, pax, seats, pl, flight) { const c = G.scn && G.scn.cur; if (!c) return; c.acc.pax += pax; c.acc.seats += seats; c.acc.pl += pl; if (flight) c.acc.flights++; }
 function scnScore(G) { const S = G.scn; return S ? Math.max(0, S.won.length * 1000 + Math.max(0, Math.round((G.cash - G.loan) / 1e5)) - S.strikes * 500) : 0; }
 
-const ENGINE = { SCN, SCN_NEWS, usPorts, scnFee, scnCapital, scnRevMult, newScenario, scnConnected, scnAct, scnReady, scnBuy, scnCondMet, scnCondNow, scnScore, AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+const ENGINE = { SCN, SCN_NEWS, usPorts, scnFee, scnCapital, scnRevMult, newScenario, scnConnected, scnAct, scnReady, scnBuy, scnCondMet, scnCondNow, scnScore, AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, pruneStations, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1979,7 +1989,7 @@ const validSave = o => !!(o && o.v === 1 && typeof o.t === 'number' && typeof o.
 function loadGame(o, from) {
   if (!validSave(o)) { toast('That is not a Jetstream save.'); return false; }
   o.lastReal = Date.now();
-  E.trimNews(o); G = o; overShown = !!G.over; scnSig = ''; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
+  E.trimNews(o); E.pruneStations(o); G = o; overShown = !!G.over; scnSig = ''; barSig = ''; routeSig = ''; openRoutes.clear(); openPlanes.clear(); openPorts.clear(); portSig = ''; sugSig = ''; fleetSig = ''; tapped = null;
   ['#ovSave', '#ovStart'].forEach(id => $(id).hidden = true);
   fitMap(); save(); renderHeader(); show('dash');
   toast(`Loaded ${G.name} from ${from}.`);
@@ -2129,7 +2139,7 @@ window.addEventListener('pagehide', () => { save(); cloudAutosave(); });
 /* boot */
 const saved = store.get();
 if (saved && saved.v === 1 && !saved.over) {
-  E.trimNews(saved); G = saved;
+  E.trimNews(saved); E.pruneStations(saved); G = saved;
   const away = Date.now() - (G.lastReal || Date.now());
   if (away > 60e3 && G.fleet.length && !G.scn) {
     const r = E.catchUp(G, away, 1, E.DAY);
