@@ -127,6 +127,10 @@ h3{font:700 17px var(--f);margin:18px 0 8px}
 .rdem{font:700 16px var(--fc);white-space:nowrap;text-align:right}.rdem small{font:500 12px var(--f);color:var(--dim)}
 .chev{width:18px;height:18px;fill:none;stroke:var(--dim);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .rc.open .chev{transform:rotate(90deg)}
+.rrow{display:flex;align-items:stretch}.rrow .rhead{flex:1;min-width:0}
+.rget{flex:0 0 44px;width:44px;min-height:0;margin:8px 8px 8px 0;padding:0;border-radius:10px;border:0;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;gap:1px}
+.rget svg{width:17px;height:17px;fill:currentColor}.rget b{font:700 16px/1 var(--fc);margin-top:-6px}
+.rlabels{padding-right:65px!important}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--dim)}
 .dot.air{background:var(--blue)}.dot.gnd{background:var(--good)}.dot.mx{background:#e3a11b}.dot.del{background:transparent;border:2px dashed var(--dim);width:11px;height:11px}.dot.park{background:transparent;border:2px solid var(--bad)}
 .mtype{font:600 13px var(--fc);color:var(--dim);margin-left:6px}
@@ -241,8 +245,8 @@ table.pl tr.tot td{font-weight:700}
 <nav id="nav">
   <button data-v="dash" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Dashboard</button>
   <button data-v="routes"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ln" d="M5 19L18 6M5 19l4-12 9-1"/><circle cx="5" cy="19" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="9" cy="7" r="2.2"/></svg>Routes</button>
-  <button data-v="fleet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5.8 1.5 1.8V9l8 4.5v2l-8-2.2v4.9l2.5 1.9V21L12 20l-4 1v-1.9l2.5-1.9v-4.9l-8 2.2v-2l8-4.5V3.8C10.5 2.8 11.1 2 12 2z"/></svg>Fleet</button>
-  <button data-v="ports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a3 3 0 013-3h1a3 3 0 013 3v5H4zM13 10a3 3 0 013-3h1a3 3 0 013 3v5h-7z"/><rect x="2" y="15" width="20" height="3" rx="1.5"/><rect x="4" y="18" width="2.5" height="3" rx="1"/><rect x="17.5" y="18" width="2.5" height="3" rx="1"/></svg>Airports</button>
+  <button data-v="fleet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a3 3 0 013-3h1a3 3 0 013 3v5H4zM13 10a3 3 0 013-3h1a3 3 0 013 3v5h-7z"/><rect x="2" y="15" width="20" height="3" rx="1.5"/><rect x="4" y="18" width="2.5" height="3" rx="1"/><rect x="17.5" y="18" width="2.5" height="3" rx="1"/></svg>Fleet</button>
+  <button data-v="ports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5.8 1.5 1.8V9l8 4.5v2l-8-2.2v4.9l2.5 1.9V21L12 20l-4 1v-1.9l2.5-1.9v-4.9l-8 2.2v-2l8-4.5V3.8C10.5 2.8 11.1 2 12 2z"/></svg>Airports</button>
   <button data-v="money"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="cut" d="M15.2 8.6c-.6-.9-1.8-1.4-3.2-1.4-1.9 0-3.1 1-3.1 2.3 0 3.2 6.5 1.7 6.5 5 0 1.4-1.4 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.6M12 5.5v1.7M12 16.9v1.6"/></svg>Money</button>
   <button data-v="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 15.5v-1.7L13.6 9V4.4c0-.9-.7-1.9-1.6-1.9s-1.6 1-1.6 1.9V9l-7.9 4.8v1.7l7.9-2.4v4.6l-2.1 1.5V21l3.7-1 3.7 1v-1.8l-2.1-1.5v-4.6z" transform="rotate(45 12 12)"/></svg>Airline</button>
 </nav>
@@ -1331,7 +1335,7 @@ function renderRoutes(force) {
       : routeSortKey === 'load' ? (ld == null ? '<b title="No aircraft">–</b>' : `<b class="${ld < 0.6 ? 'neg' : ''}" title="${st.lf != null ? '7-day average' : 'estimate'}">${st.lf != null ? '' : '~'}${Math.round(ld * 100)}%</b>`)
       : st.days ? `<b class="${cls(st.profitDay)}">${money(st.profitDay, 1)}</b>` : '<b title="No flights yet">–</b>';
     return `<div class="rc ${open ? 'open' : ''}" data-r="${r.id}">
-      <button class="rhead" data-x="toggle" aria-expanded="${open}"><span class="rname">${r.a} ⇄ ${r.b}</span><span class="rprof num">${profit}</span><span class="rdem num">${Math.round(f.demand).toLocaleString("en-US")}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="rrow"><button class="rhead" data-x="toggle" aria-expanded="${open}"><span class="rname">${r.a} ⇄ ${r.b}</span><span class="rprof num">${profit}</span><span class="rdem num">${Math.round(f.demand).toLocaleString("en-US")}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="rget" data-x="buy" aria-label="Get aircraft for ${r.a}–${r.b}" title="Get aircraft for route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5.8 1.5 1.8V9l8 4.5v2l-8-2.2v4.9l2.5 1.9V21L12 20l-4 1v-1.9l2.5-1.9v-4.9l-8 2.2v-2l8-4.5V3.8C10.5 2.8 11.1 2 12 2z"/></svg><b>+</b></button></div>
       ${open ? `<div class="rbody">
       <div class="hint">${esc(A[r.a].city)} – ${esc(A[r.b].city)} · ${r.nm.toLocaleString('en-US')} nm · demand is passengers per day each way</div>
       ${E.activeNews(G).filter(e => !e.fuel && E.newsHits(e, r.a, r.b)).map(e => `<div class="wnline ${e.tone}">📰 ${esc(e.title)}: ${esc(E.newsEffect(e).split(' on ')[0])}, ${Math.ceil((e.until - G.t) / E.DAY)} day${Math.ceil((e.until - G.t) / E.DAY) === 1 ? '' : 's'} left</div>`).join('')}
@@ -1339,7 +1343,7 @@ function renderRoutes(force) {
       ${xferBox(r, net.routes[r.id], f)}
       <div class="fare"><button class="dn" data-f="-25">−25</button><button class="dn" data-f="-5">−5</button><div class="fv"><b class="num">$${r.fare}</b><span>market $${f.ref}</span></div><button class="up" data-f="5">+5</button><button class="up" data-f="25">+25</button></div>
       <div class="chips">${planes.length ? planes.map(p => `<span class="chip"><svg class="tailico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14L9 2h4l-4 12z"/></svg>${p.reg} · ${M[p.model].name}</span>`).join('') : '<span class="chip neg">No aircraft assigned</span>'}<span class="chip">rivals ${f.rivals} seats/day</span></div>
-      <div class="row2"><button data-x="buy">Get aircraft here</button><button data-x="close">Close route</button></div></div>` : ''}</div>`;
+      <div class="row2"><button class="pri" data-x="buy">Get aircraft for route</button><button data-x="close">Close route</button></div></div>` : ''}</div>`;
   }).join('');
 }
 const flowLine = (f, at) => `<li><span>${f.a} → ${f.b}${at ? '' : ` <small class="hint">via ${f.via}</small>`}</span><span>${Math.round(f.pax)}/day · $${Math.round(f.fare)}</span></li>`;
@@ -1372,7 +1376,7 @@ $('#routeList').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !r) return;
   if (b.dataset.x === 'toggle') { if (openRoutes.has(r.id)) openRoutes.delete(r.id); else openRoutes.add(r.id); $('#routeAll').textContent = openRoutes.size ? 'Collapse all' : 'Expand all'; renderRoutes(true); return; }
   if (b.dataset.f) { E.setFare(G, r.id, r.fare + +b.dataset.f); renderRoutes(true); }
-  if (b.dataset.x === 'buy') { const rt = E.routeOf(G, +b.closest('[data-r]').dataset.r); openMarket(rt.a, rt.id); return; }
+  if (b.dataset.x === 'buy') { show('fleet'); openMarket(r.a, r.id); return; }
   if (b.dataset.x === 'close') {
     if (b.dataset.armed) { E.closeRoute(G, r.id); openRoutes.delete(r.id); renderRoutes(true); toast(`Closed ${r.a}–${r.b}`); }
     else { b.dataset.armed = 1; b.textContent = 'Tap again to close'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Close route'; } }, 2500); }
