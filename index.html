@@ -278,6 +278,14 @@ table.pl tr.tot td{font-weight:700}
 .sheet h2{margin-top:0}
 .shead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .dl{display:grid;gap:6px;margin-top:10px}
+.pkctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pkctl .seg,.rgchips{background:var(--card2);border-radius:10px;padding:3px;gap:0}.pkctl .seg button,.rgchips button{min-height:34px;font-size:14px;border:0;background:transparent;white-space:nowrap;padding:0 10px}.pkctl .seg button.on,.rgchips button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#segPick{flex:0 0 auto}#segDSort{flex:1 1 220px}
+.rgchips{display:flex;flex-wrap:nowrap;overflow-x:auto;margin-top:8px;scrollbar-width:none}.rgchips button{flex:1 0 auto}
+#segDSort{display:flex;flex-wrap:nowrap}#segDSort button{flex:1 1 auto;padding:0 6px;min-width:0}
+.pmwrap{position:relative;margin-top:8px;border-radius:12px;overflow:hidden;background:var(--sky);touch-action:manipulation}#pmCv{display:block;width:100%;height:300px;cursor:pointer}
+.pmtip{position:absolute;pointer-events:none;background:#13233a;color:#fff;border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.35;max-width:220px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:2}.pmtip b{font:700 17px var(--fc)}
+.pmkey{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:6px 0 0;font-size:12.5px}.pmkey .k{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:-1px}.k1{background:#1f8a4c}.k2{background:#e0a325}.k3{background:#13233a}.k4{background:#c3ccd5}
+.dgrp{font:700 13px var(--f);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:10px 2px 0}
 .dest{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;text-align:left;padding:10px 12px;border-radius:12px;min-height:56px;font-weight:500}
 .dest b{font:700 19px var(--fc)}.dest b small{font:500 14px var(--f);color:var(--dim);margin-left:6px}
 .dest .m{grid-column:1/-1;font:500 14px var(--fc);color:var(--dim)}
@@ -305,6 +313,13 @@ textarea#tCode{width:100%;margin-top:8px;border:1px solid var(--line);border-rad
   <div class="shead"><h2>Open a route</h2><button class="ghost" data-close>Close</button></div>
   <label class="lbl" for="rFrom">From</label><select id="rFrom"></select>
   <label class="lbl" for="rSearch">To</label><input id="rSearch" placeholder="Search city or code" autocomplete="off">
+  <div class="pkctl"><div class="seg sm" id="segPick"><button data-p="list">List</button><button data-p="map">Map</button></div>
+    <div class="seg sm" id="segDSort"><button data-s="best">Best</button><button data-s="az">A–Z</button><button data-s="region">Region</button><button data-s="dist">Distance</button></div></div>
+  <div id="pickMap" hidden>
+    <div class="seg sm rgchips" id="segRegion"></div>
+    <div class="pmwrap"><canvas id="pmCv" aria-label="Map of airports you can fly to. Tap one to see its details."></canvas><div class="pmtip" id="pmTip" hidden></div></div>
+    <p class="hint pmkey"><span class="k k1"></span>stronger market <span class="k k2"></span>weaker <span class="k k3"></span>you fly it <span class="k k4"></span>out of range · dot size = demand</p>
+  </div>
   <div class="dl" id="destList"></div>
 </div></div>
 <div class="ov" id="ovMarket" hidden><div class="sheet">
@@ -1258,7 +1273,7 @@ function scnTick(G) {
 function scnCount(G, pax, seats, pl, flight) { const c = G.scn && G.scn.cur; if (!c) return; c.acc.pax += pax; c.acc.seats += seats; c.acc.pl += pl; if (flight) c.acc.flights++; }
 function scnScore(G) { const S = G.scn; return S ? Math.max(0, S.won.length * 1000 + Math.max(0, Math.round((G.cash - G.loan) / 1e5)) - S.strikes * 500) : 0; }
 
-const ENGINE = { loanPlanCost, borrowPlan, setAutoRepay, autoRepay, dayProfitOf, SCN, SCN_NEWS, usPorts, scnFee, scnCapital, scnRevMult, newScenario, scnConnected, scnAct, scnReady, scnBuy, scnCondMet, scnCondNow, scnScore, AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, pruneStations, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
+const ENGINE = { REGION_OF, REGION, loanPlanCost, borrowPlan, setAutoRepay, autoRepay, dayProfitOf, SCN, SCN_NEWS, usPorts, scnFee, scnCapital, scnRevMult, newScenario, scnConnected, scnAct, scnReady, scnBuy, scnCondMet, scnCondNow, scnScore, AIRPORTS, MODELS, SERVICE, TIER_FEE, TIER_OPEN, DAY, newGame, step, catchUp, openRoute, closeRoute, setFare, acquire, dispose, assign, startCheck, activeNews, trimNews, pruneStations, newsEffect, newsHits, fuelPrice, rivalsFor, addDailyNews, autoCheckOn, autoCheckAt, AUTO_CHK, borrow, repay, loanLimit, marketInfo, forecast, localForecast, network, newConnections, plannedSeats, rotationsPerDay, refFare, baseDemand, rivalSeats, distOf, blockMin, gcPoint, gcNm, routeOf, planeValue, dateLabel, clock, dayOf, minOfDay };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1431,18 +1446,14 @@ $('#routeList').addEventListener('click', e => {
 let pickDest = null;
 function openRouteSheet(from, to) {
   $('#rFrom').innerHTML = (G.scn ? G.scn.owned : G.stations).map(c => `<option value="${c}">${c} · ${esc(A[c].city)}</option>`).join('');
-  $('#rFrom').value = typeof from === 'string' ? from : G.base; $('#rSearch').value = typeof to === 'string' ? to : ''; pickDest = typeof to === 'string' ? to : null; renderDest(); $('#ovRoute').hidden = false;
+  $('#rFrom').value = typeof from === 'string' ? from : G.base; $('#rSearch').value = typeof to === 'string' ? to : ''; pickDest = typeof to === 'string' ? to : null; pickRegion = 'all'; $('#ovRoute').hidden = false; renderDest();
 }
-function renderDest() {
-  const from = $('#rFrom').value, q = $('#rSearch').value.trim().toLowerCase();
-  const longest = Math.max(...Object.values(M).map(m => m.range));
-  const flownTo = c => G.routes.find(r => [r.a, r.b].sort().join() === [from, c].sort().join());
-  const list = Object.keys(A).filter(c => c !== from)
-    .filter(c => !G.scn || G.scn.owned.includes(c) || (G.scn.cur && G.scn.cur.code === c))
-    .map(c => ({ ...E.marketInfo(G, from, c), route: flownTo(c) })).filter(m => m.nm <= longest && m.nm >= 60)
-    .filter(m => !q || m.b.toLowerCase().includes(q) || A[m.b].city.toLowerCase().includes(q) || A[m.b].name.toLowerCase().includes(q))
-    .sort((a, b) => (!!a.route - !!b.route) || (b.demand - b.rivals * 0.6) - (a.demand - a.rivals * 0.6));
-  $('#destList').innerHTML = list.map(m => {
+let pickView = 'list', destSort = 'best', pickRegion = 'all', pmPts = [], pmHover = null;
+try { pickView = localStorage.getItem('jetstream_pick_view') === 'map' ? 'map' : 'list'; destSort = localStorage.getItem('jetstream_dest_sort') || 'best'; } catch (e) { }
+const REGION_ORDER = ['na', 'sa', 'eu', 'me', 'as', 'oc'];
+const regionOf = c => E.REGION_OF[A[c].cc] || 'na';
+const marketScore = m => m.demand - m.rivals * 0.6;
+function destCard(m) {
     if (m.route) {
       const n = G.fleet.filter(p => p.route === m.route.id).length;
       return `<button class="dest flown" data-own="${m.route.id}"><b>${m.b}<small>${esc(A[m.b].city)}</small></b><span class="c">You fly this</span>
@@ -1453,8 +1464,137 @@ function renderDest() {
     const on = pickDest === m.b, xc = E.newConnections(G, m.a, m.b);
     return `<button class="dest ${on ? 'on' : ''}" data-d="${m.b}"><b>${m.b}<small>${esc(A[m.b].city)}</small></b><span class="c">${on ? 'Open · ' + money(m.openCost) : money(m.openCost)}</span>
       <span class="m">${m.nm.toLocaleString('en-US')} nm · demand ${m.demand}/day · rivals ${m.rivals} seats · fare $${m.fare} · ${fits.length === Object.keys(M).length ? 'any aircraft' : 'needs ' + fits[0] + (fits.length > 1 ? ' or bigger' : '')}${xc ? ` · <span class="xc">+${xc} connecting market${xc === 1 ? '' : 's'}</span>` : ''}</span></button>`;
-  }).join('') || '<div class="empty">No matching airports.</div>';
 }
+function destCandidates() {
+  const from = $('#rFrom').value, q = $('#rSearch').value.trim().toLowerCase();
+  const longest = Math.max(...Object.values(M).map(m => m.range));
+  const flownTo = c => G.routes.find(r => [r.a, r.b].sort().join() === [from, c].sort().join());
+  const all = Object.keys(A).filter(c => c !== from)
+    .filter(c => !G.scn || G.scn.owned.includes(c) || (G.scn.cur && G.scn.cur.code === c))
+    .map(c => ({ ...E.marketInfo(G, from, c), route: flownTo(c) }));
+  const match = m => !q || m.b.toLowerCase().includes(q) || A[m.b].city.toLowerCase().includes(q) || A[m.b].name.toLowerCase().includes(q);
+  return { from, longest, all, ok: all.filter(m => m.nm <= longest && m.nm >= 60), match };
+}
+function renderDest() {
+  const { from, longest, all, ok, match } = destCandidates();
+  document.querySelectorAll('#segPick button').forEach(b => b.classList.toggle('on', b.dataset.p === pickView));
+  document.querySelectorAll('#segDSort button').forEach(b => b.classList.toggle('on', b.dataset.s === destSort));
+  $('#segDSort').style.display = pickView === 'map' ? 'none' : ''; $('#pickMap').hidden = pickView !== 'map';
+  if (pickView === 'map') {
+    renderPickMap(from, longest, all, match);
+    const m = pickDest && ok.find(x => x.b === pickDest);
+    $('#destList').innerHTML = m ? destCard(m) : `<div class="empty">Tap an airport on the map to see its details${matchMedia('(hover:hover)').matches ? ', or hover over one' : ''}.</div>`;
+    return;
+  }
+  const list = ok.filter(match);
+  const cmp = { best: (a, b) => (!!a.route - !!b.route) || marketScore(b) - marketScore(a), az: (a, b) => a.b.localeCompare(b.b), dist: (a, b) => a.nm - b.nm,
+    region: (a, b) => REGION_ORDER.indexOf(regionOf(a.b)) - REGION_ORDER.indexOf(regionOf(b.b)) || a.nm - b.nm }[destSort] || ((a, b) => 0);
+  list.sort(cmp);
+  let html = '', last = null;
+  for (const m of list) {
+    if (destSort === 'region' && regionOf(m.b) !== last) { last = regionOf(m.b); html += `<div class="dgrp">${E.REGION[last].replace(/^the /, '').replace(/^\w/, ch => ch.toUpperCase())} · ${list.filter(x => regionOf(x.b) === last).length}</div>`; }
+    html += destCard(m);
+  }
+  $('#destList').innerHTML = html || '<div class="empty">No matching airports.</div>';
+}
+function pmProject(pts, W, H) {   // equirectangular around the points, longitudes unwrapped around the origin
+  const pad = 22;
+  let lo0 = Math.min(...pts.map(p => p.lon)), lo1 = Math.max(...pts.map(p => p.lon)), la0 = Math.min(...pts.map(p => p.lat)), la1 = Math.max(...pts.map(p => p.lat));
+  if (lo1 - lo0 < 12) { const c = (lo0 + lo1) / 2; lo0 = c - 6; lo1 = c + 6; } if (la1 - la0 < 8) { const c = (la0 + la1) / 2; la0 = c - 4; la1 = c + 4; }
+  const midLat = (la0 + la1) / 2 * Math.PI / 180, kx = Math.cos(midLat);
+  const k = Math.min((W - 2 * pad) / ((lo1 - lo0) * kx), (H - 2 * pad) / (la1 - la0));
+  const cx = (lo0 + lo1) / 2, cy = (la0 + la1) / 2;
+  return (lat, lon) => [W / 2 + (lon - cx) * kx * k, H / 2 - (lat - cy) * k];
+}
+function renderPickMap(from, longest, all, match) {
+  const regs = ['all', ...REGION_ORDER.filter(r => all.some(m => regionOf(m.b) === r))];
+  if (!regs.includes(pickRegion)) pickRegion = 'all';
+  $('#segRegion').innerHTML = regs.map(r => `<button data-r="${r}" class="${r === pickRegion ? 'on' : ''}">${r === 'all' ? 'All' : { na: 'N. America', sa: 'S. America', eu: 'Europe', me: 'Middle East', as: 'Asia', oc: 'Oceania' }[r]}</button>`).join('');
+  const cv = $('#pmCv'), rect = cv.getBoundingClientRect(), W = Math.max(280, rect.width || 340), H = 300, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const o = A[from], unwrap = lon => { let d = lon - o.lon; while (d > 180) d -= 360; while (d < -180) d += 360; return o.lon + d; };
+  const shown = all.filter(m => pickRegion === 'all' || regionOf(m.b) === pickRegion);
+  const fitPts = (pickRegion === 'all' ? shown.filter(m => m.nm <= longest) : shown).map(m => ({ lat: A[m.b].lat, lon: unwrap(A[m.b].lon) }));
+  if (pickRegion === 'all' || regionOf(from) === pickRegion) fitPts.push({ lat: o.lat, lon: o.lon });
+  const P = pmProject(fitPts.length ? fitPts : [{ lat: o.lat, lon: o.lon }], W, H);
+  c.fillStyle = cssCol('--sky'); c.fillRect(0, 0, W, H);
+  if (land) {
+    c.fillStyle = cssCol('--land'); c.strokeStyle = cssCol('--landl'); c.lineWidth = 0.7;
+    for (const off of [-360, 0, 360]) { c.beginPath(); for (const poly of land) for (const ring of poly) { ring.forEach(([lon, lat], i) => { const [x, y] = P(lat, lon + off); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); } c.fill(); c.stroke(); }
+  }
+  const okSet = new Set(all.filter(m => m.nm <= longest && m.nm >= 60).map(m => m.b));
+  const scores = all.filter(m => okSet.has(m.b) && !m.route).map(marketScore), smax = Math.max(1, ...scores), smin = Math.min(0, ...scores);
+  const dmax = Math.max(1, ...all.map(m => m.demand));
+  // arc to the picked airport
+  if (pickDest && A[pickDest]) {
+    c.strokeStyle = '#e0353f'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.beginPath();
+    for (let i = 0; i <= 40; i++) { const p = E.gcPoint(o, A[pickDest], i / 40), [x, y] = P(p.lat, unwrap(p.lon)); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); c.setLineDash([]);
+  }
+  pmPts = [];
+  const order = shown.slice().sort((a, b) => b.demand - a.demand);   // small dots drawn last, on top
+  for (const m of order) {
+    const [x, y] = P(A[m.b].lat, unwrap(A[m.b].lon)); if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
+    const inRange = okSet.has(m.b), hit = match(m), r = 3.5 + 7 * Math.sqrt(m.demand / dmax);
+    let col = '#c3ccd5';
+    if (inRange && m.route) col = '#13233a';
+    else if (inRange && m.locked && m.locked.length) col = '#9aa5b1';
+    else if (inRange) { const t = (marketScore(m) - smin) / Math.max(1, smax - smin); col = t > 0.5 ? '#1f8a4c' : t > 0.2 ? '#5aa469' : '#e0a325'; }
+    c.globalAlpha = hit ? 1 : 0.2;
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke();
+    if (m.b === pickDest || m.b === pmHover) { c.lineWidth = 3; c.strokeStyle = '#e0353f'; c.beginPath(); c.arc(x, y, r + 4, 0, Math.PI * 2); c.stroke(); }
+    c.globalAlpha = 1;
+    pmPts.push({ m, x, y, r, inRange });
+  }
+  // labels for the biggest markets, the picked one, and when zoomed to a region
+  c.font = '600 11.5px "Barlow Condensed", sans-serif'; c.textBaseline = 'middle';
+  const placed = [];
+  for (const p of pmPts.slice().sort((a, b) => (b.m.b === pickDest) - (a.m.b === pickDest) || b.m.demand - a.m.demand)) {
+    if (!match(p.m)) continue;
+    const w = c.measureText(p.m.b).width, lx = p.x + p.r + 3 + w > W - 4 ? p.x - p.r - 3 - w : p.x + p.r + 3, box = [lx - 1, p.y - 7, w + 2, 14];
+    if (placed.some(q => box[0] < q[0] + q[2] && q[0] < box[0] + box[2] && box[1] < q[1] + q[3] && q[1] < box[1] + box[3])) continue;
+    placed.push(box); c.fillStyle = p.inRange ? INK : '#8a96a3'; c.fillText(p.m.b, lx, p.y);
+  }
+  // origin
+  const [ox, oy] = P(o.lat, o.lon);
+  if (ox > -10 && ox < W + 10 && oy > -10 && oy < H + 10) {
+    c.fillStyle = '#e0353f'; c.beginPath(); c.arc(ox, oy, 7, 0, Math.PI * 2); c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+    c.font = '700 13px "Barlow Condensed", sans-serif'; const w = c.measureText(from).width;
+    c.fillStyle = '#e0353f'; c.fillRect(ox - w / 2 - 5, oy - 26, w + 10, 16); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(from, ox, oy - 18); c.textAlign = 'left';
+  }
+}
+function pmHit(e) {
+  const r = $('#pmCv').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 18;
+  for (const p of pmPts) { const d = Math.hypot(p.x - x, p.y - y) - p.r; if (d < bd) { bd = d; best = p; } }
+  return { p: best, x, y };
+}
+function pmShowTip(p, x, y) {
+  const tip = $('#pmTip');
+  if (!p) { tip.hidden = true; return; }
+  const m = p.m;
+  tip.innerHTML = `<b>${m.b}</b> ${esc(A[m.b].city)}<br>${m.nm.toLocaleString('en-US')} nm · ${p.inRange ? `demand ${m.demand.toLocaleString('en-US')}/day<br>rivals ${m.rivals.toLocaleString('en-US')} seats · fare $${m.fare}${m.route ? '<br>You fly this' : ''}` : 'out of range of every aircraft type'}`;
+  tip.hidden = false;
+  const W = $('#pmCv').clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(W - tw - 6, Math.max(6, x + 14)) + 'px'; tip.style.top = (y - th - 12 < 4 ? y + 14 : y - th - 12) + 'px';
+}
+$('#pmCv').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const h = pmHit(e), code = h.p ? h.p.m.b : null; pmShowTip(h.p, h.x, h.y); if (code !== pmHover) { pmHover = code; renderDest(); } });
+$('#pmCv').addEventListener('pointerleave', () => { $('#pmTip').hidden = true; if (pmHover) { pmHover = null; renderDest(); } });
+$('#pmCv').addEventListener('click', e => {
+  const h = pmHit(e); if (!h.p) { $('#pmTip').hidden = true; return; }
+  const m = h.p.m;
+  if (m.route) { const id = m.route.id; $('#ovRoute').hidden = true; openRoutes.add(id); show('routes'); return; }
+  if (m.locked && m.locked.length) { $('#ovRoute').hidden = true; show('dash'); toast(`Buy ${m.b} on the Dashboard first.`); return; }
+  if (!h.p.inRange) { pmShowTip(h.p, h.x, h.y); toast(`${m.b} is out of range of every aircraft type.`); return; }
+  pickDest = m.b; renderDest(); if (e.pointerType !== 'mouse') pmShowTip(pmPts.find(p => p.m.b === m.b), h.x, h.y);
+  requestAnimationFrame(() => $('#destList').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+});
+$('#segPick').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickView = b.dataset.p; try { localStorage.setItem('jetstream_pick_view', pickView); } catch (err) { } $('#pmTip').hidden = true; renderDest(); };
+$('#segDSort').onclick = e => { const b = e.target.closest('button'); if (!b) return; destSort = b.dataset.s; try { localStorage.setItem('jetstream_dest_sort', destSort); } catch (err) { } renderDest(); };
+window.addEventListener('resize', () => { if (!$('#ovRoute').hidden && pickView === 'map') renderDest(); });
+$('#segRegion').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickRegion = b.dataset.r; $('#pmTip').hidden = true; renderDest(); };
 $('#rFrom').onchange = () => { pickDest = null; renderDest(); };
 $('#rSearch').oninput = renderDest;
 $('#destList').onclick = e => {
