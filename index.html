@@ -494,6 +494,31 @@ table.pl td{border:1px solid var(--line);padding:7px 10px}table.pl{border-collap
 .sact{display:flex;gap:6px;flex-wrap:wrap}.sact button{flex:1 1 auto;min-height:42px}
 .endbig{font:700 44px/1 var(--fc);margin:6px 0}
 .dest.flown .c{color:var(--dim);font-weight:600}
+/* route cards: every route shows profit, demand, load and distance */
+.rhead.rcard{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-height:0;padding:10px 12px 12px}
+.rcard .rtop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rmets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rm{display:flex;flex-direction:column;gap:1px;background:var(--chipbg);border-radius:9px;padding:5px 8px;text-align:left}
+.rm small{font:500 12px var(--f);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm b{font:700 18px/1.15 var(--fc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm.on{box-shadow:inset 0 0 0 1.5px var(--red)}.rm.on small{color:var(--red);font-weight:600}
+.rm i{display:block;height:4px;border-radius:2px;background:var(--card2);margin-top:3px;overflow:hidden}.rm i u{display:block;height:100%;border-radius:2px;background:var(--good)}.rm i u.lo{background:var(--bad)}
+.rc{position:relative}.rcard .rtop{padding-right:50px;min-height:40px}
+.rc .rget{position:absolute;top:8px;right:8px;margin:0;width:44px;height:44px;flex:none}
+@media(max-width:420px){.rmets{gap:4px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr) minmax(0,1.2fr)}.rm{padding:4px 6px}.rm small{font-size:11px}.rm b{font-size:16px}}
+/* scrolling: header and tab bar stay on screen and shrink to 90% instead of hiding */
+#hdr{transition:padding .2s ease,box-shadow .2s ease}
+#hdr>*{transition:transform .2s ease}
+body.scrolled #hdr{padding-top:calc(5px + env(safe-area-inset-top));padding-bottom:5px;box-shadow:0 4px 14px rgba(15,29,43,.12)}
+body.scrolled #hdr>*{transform:scale(.9)}
+body.scrolled #hdr>.tail,body.scrolled #hdr>.hname{transform-origin:left center}
+body.scrolled #hdr>.spd{transform-origin:right center}
+#nav{transition:box-shadow .2s ease}
+#nav button{transition:min-height .2s ease,font-size .2s ease}
+#nav button svg{transition:width .2s ease,height .2s ease}
+body.scrolled #nav{box-shadow:0 -4px 14px rgba(15,29,43,.12)}
+body.scrolled #nav button{min-height:52px;font-size:11px}
+body.scrolled #nav button svg{width:20px;height:20px}
 </style>
 <script>
 'use strict';
@@ -1369,7 +1394,6 @@ function routeStats(r) {
 let routeSig = '', routeOrder = 'asc', routeSortKey = 'profit';
 const openRoutes = new Set();
 try { routeOrder = localStorage.getItem('jetstream_route_order') === 'desc' ? 'desc' : 'asc'; const k = localStorage.getItem('jetstream_route_key'); if (['dist', 'profit', 'load', 'demand'].includes(k)) routeSortKey = k; } catch (e) { }
-const ROUTE_COL = { dist: 'Distance', profit: 'Profit/day', load: 'Load', demand: 'Profit/day' };
 function routeLoad(st, f) { return st.lf != null ? st.lf : f.seats ? f.lf : null; }
 function routeMetric(x) { const k = routeSortKey; return k === 'dist' ? x.r.nm : k === 'demand' ? x.f.demand : k === 'load' ? routeLoad(x.st, x.f) : x.st.days ? x.st.profitDay : null; }
 function renderRoutes(force) {
@@ -1388,15 +1412,18 @@ function renderRoutes(force) {
     if (a == null) return 1; if (b == null) return -1;
     return (routeOrder === 'asc' ? a - b : b - a) || x.r.id - y.r.id;
   });
-  $('#routeList').innerHTML = `<div class="rlabels" aria-hidden="true"><span>Route</span><span>${ROUTE_COL[routeSortKey]}</span><span>Demand/day</span><span></span></div>` + rows.map(({ r, st, f }) => {
+  $('#routeList').innerHTML = rows.map(({ r, st, f }) => {
     const planes = G.fleet.filter(p => p.route === r.id), open = openRoutes.has(r.id);
     const lf = st.lf != null ? Math.round(st.lf * 100) + '%' : f.seats ? '~' + Math.round(f.lf * 100) + '%' : '–';
     const ld = routeLoad(st, f);
-    const profit = routeSortKey === 'dist' ? `<b>${r.nm.toLocaleString('en-US')} nm</b>`
-      : routeSortKey === 'load' ? (ld == null ? '<b title="No aircraft">–</b>' : `<b class="${ld < 0.6 ? 'neg' : ''}" title="${st.lf != null ? '7-day average' : 'estimate'}">${st.lf != null ? '' : '~'}${Math.round(ld * 100)}%</b>`)
-      : st.days ? `<b class="${cls(st.profitDay)}">${money(st.profitDay, 1)}</b>` : '<b title="No flights yet">–</b>';
+    const loadTxt = ld == null ? '–' : (st.lf != null ? '' : '~') + Math.round(ld * 100) + '%';
+    const met = (k, label, val, extra) => `<span class="rm${routeSortKey === k ? ' on' : ''}"><small>${label}</small>${val}${extra || ''}</span>`;
+    const mets = met('profit', 'Profit/day', st.days ? `<b class="${cls(st.profitDay)}">${money(st.profitDay, 1)}</b>` : '<b title="No flights yet">–</b>')
+      + met('demand', 'Demand/day', `<b>${Math.round(f.demand).toLocaleString('en-US')}</b>`)
+      + met('load', 'Load', `<b class="${ld != null && ld < 0.6 ? 'neg' : ''}" title="${ld == null ? 'No aircraft' : st.lf != null ? '7-day average' : 'estimate'}">${loadTxt}</b>`, ld == null ? '' : `<i aria-hidden="true"><u class="${ld < 0.6 ? 'lo' : ''}" style="width:${Math.min(100, Math.round(ld * 100))}%"></u></i>`)
+      + met('dist', 'Distance', `<b>${r.nm.toLocaleString('en-US')} nm</b>`);
     return `<div class="rc ${open ? 'open' : ''}" data-r="${r.id}">
-      <div class="rrow"><button class="rhead" data-x="toggle" aria-expanded="${open}"><span class="rname">${r.a} ⇄ ${r.b}</span><span class="rprof num">${profit}</span><span class="rdem num">${Math.round(f.demand).toLocaleString("en-US")}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="rget" data-x="buy" aria-label="Get aircraft for ${r.a}–${r.b}" title="Get aircraft for route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5.8 1.5 1.8V9l8 4.5v2l-8-2.2v4.9l2.5 1.9V21L12 20l-4 1v-1.9l2.5-1.9v-4.9l-8 2.2v-2l8-4.5V3.8C10.5 2.8 11.1 2 12 2z"/></svg><b>+</b></button></div>
+      <div class="rrow"><button class="rhead rcard" data-x="toggle" aria-expanded="${open}"><span class="rtop"><span class="rname">${r.a} ⇄ ${r.b}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span><span class="rmets num">${mets}</span></button><button class="rget" data-x="buy" aria-label="Get aircraft for ${r.a}–${r.b}" title="Get aircraft for route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5.8 1.5 1.8V9l8 4.5v2l-8-2.2v4.9l2.5 1.9V21L12 20l-4 1v-1.9l2.5-1.9v-4.9l-8 2.2v-2l8-4.5V3.8C10.5 2.8 11.1 2 12 2z"/></svg><b>+</b></button></div>
       ${open ? `<div class="rbody">
       <div class="hint">${esc(A[r.a].city)} – ${esc(A[r.b].city)} · ${r.nm.toLocaleString('en-US')} nm · demand is passengers per day each way</div>
       ${E.activeNews(G).filter(e => !e.fuel && E.newsHits(e, r.a, r.b)).map(e => `<div class="wnline ${e.tone}">📰 ${esc(e.title)}: ${esc(E.newsEffect(e).split(' on ')[0])}, ${Math.ceil((e.until - G.t) / E.DAY)} day${Math.ceil((e.until - G.t) / E.DAY) === 1 ? '' : 's'} left</div>`).join('')}
@@ -2450,6 +2477,19 @@ sizeMap(); fitMap(); renderHeader(); renderView(true);
 requestAnimationFrame(frame);
 }
 
+/* ---------------- scroll: shrink header and tab bar to 90% (never hide them) ---------------- */
+(() => {
+  let on = false, queued = false;
+  const update = () => {
+    queued = false;
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    // hysteresis so the header's own height change can't flip it back and forth
+    const next = on ? y > 4 : y > 24;
+    if (next !== on) { on = next; document.body.classList.toggle('scrolled', on); }
+  };
+  window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+})();
 </script>
 </body>
 </html>
